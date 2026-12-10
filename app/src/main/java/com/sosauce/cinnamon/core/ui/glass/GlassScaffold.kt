@@ -42,8 +42,8 @@ import com.sosauce.cinnamon.core.ui.style.isMaterial
 @Composable
 fun GlassScaffold(
     modifier: Modifier = Modifier,
-    topBar: @Composable () -> Unit = {},
-    bottomBar: @Composable () -> Unit = {},
+    topBar: @Composable () -> Unit = NoBar,
+    bottomBar: @Composable () -> Unit = NoBar,
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
@@ -72,8 +72,18 @@ fun GlassScaffold(
     ) {
         Box(modifier = modifier.fillMaxSize()) {
             androidx.compose.material3.Scaffold(
-                topBar = { Box(Modifier.fillMaxWidth().then(barsModifier)) { topBar() } },
-                bottomBar = { Box(Modifier.fillMaxWidth().then(barsModifier)) { bottomBar() } },
+                // A slot the screen didn't fill must stay EMPTY. Wrapping the default `{}` in a Box
+                // still gave Scaffold a (0 px high) top bar, and Scaffold then used that bar's
+                // height instead of the status bar inset: every screen without a top bar got
+                // `paddingValues.top == 0` and its first row was drawn under the status bar
+                // (dialer favorites, voicemail, archive, new conversation, forwarding, contact
+                // editor, setup, call screen…). Same for the navigation bar at the bottom.
+                topBar = if (topBar === NoBar) NoBar else {
+                    { Box(Modifier.fillMaxWidth().then(barsModifier)) { topBar() } }
+                },
+                bottomBar = if (bottomBar === NoBar) NoBar else {
+                    { Box(Modifier.fillMaxWidth().then(barsModifier)) { bottomBar() } }
+                },
                 snackbarHost = snackbarHost,
                 floatingActionButton = { Box(barsModifier) { floatingActionButton() } },
                 floatingActionButtonPosition = floatingActionButtonPosition,
@@ -99,6 +109,9 @@ fun GlassScaffold(
         }
     }
 }
+
+/** Default of the bar slots: lets [GlassScaffold] tell "no bar" from a bar the screen provided. */
+private val NoBar: @Composable () -> Unit = {}
 
 @Composable
 private fun glassBarsAboveSharedElements(scope: SharedTransitionScope): Modifier {

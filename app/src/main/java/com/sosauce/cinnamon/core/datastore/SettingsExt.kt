@@ -14,17 +14,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+/**
+ * @param initialValue shown until DataStore emits. Defaults to [defaultValue]; pass the stored
+ *   value when it's already known (read synchronously) so the first frames aren't drawn with the
+ *   default, see core/ui/ThemeBootstrap.kt.
+ */
 @Composable
 fun <T> rememberPreference(
     key: Preferences.Key<T>,
     defaultValue: T,
+    initialValue: T = defaultValue,
 ): MutableState<T> {
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val state by remember {
         context.dataStore.data
             .map { it[key] ?: defaultValue }
-    }.collectAsStateWithLifecycle(defaultValue)
+    }.collectAsStateWithLifecycle(initialValue)
 
     return remember(state) {
         object : MutableState<T> {

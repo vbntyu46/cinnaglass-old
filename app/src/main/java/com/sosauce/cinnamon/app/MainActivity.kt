@@ -21,6 +21,7 @@ import com.sosauce.cinnamon.core.datastore.UserPreferences
 import com.sosauce.cinnamon.core.datastore.rememberLastCrash
 import com.sosauce.cinnamon.core.ui.CinnamonTheme
 import com.sosauce.cinnamon.core.ui.CrashScreen
+import com.sosauce.cinnamon.core.ui.applyStoredThemeToWindow
 import com.sosauce.cinnamon.core.utils.PermissionUtils
 import com.sosauce.cinnamon.setup.SetupScreen
 import kotlinx.coroutines.flow.first
@@ -37,6 +38,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         installSplashScreen()
         enableEdgeToEdge()
+        // window + bars in the stored theme before the first Compose frame (no white flash)
+        applyStoredThemeToWindow()
         bindAppLockSecureFlag(appLockManager)
 
 

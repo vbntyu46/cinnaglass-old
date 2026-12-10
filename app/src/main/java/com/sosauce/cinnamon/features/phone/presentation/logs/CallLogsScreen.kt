@@ -88,6 +88,21 @@ fun SharedTransitionScope.CallLogsScreen(
         }
     }
 
+    // ids waiting for the user's confirmation before they're removed from the call log
+    var pendingDeletion by remember { mutableStateOf<List<Long>?>(null) }
+
+    pendingDeletion?.let { ids ->
+        DeleteCallLogsDialog(
+            count = ids.size,
+            onDismissRequest = { pendingDeletion = null },
+            onDelete = {
+                pendingDeletion = null
+                onHandleCallLogsActions(CallLogsAction.DeleteLogs(ids))
+                sweetSelectState.clearSelected()
+            }
+        )
+    }
+
     pendingCall?.let { call ->
         ConfirmCallDialog(
             call = call,
@@ -153,8 +168,8 @@ fun SharedTransitionScope.CallLogsScreen(
                                     tint = styleError(),
                                     onClick = {
                                         val logs = sweetSelectState.selectedItems.map { it.id }
-                                        onHandleCallLogsActions(CallLogsAction.DeleteLogs(logs))
-                                        sweetSelectState.clearSelected()
+                                        // the selection is kept until the deletion is confirmed
+                                        if (logs.isNotEmpty()) pendingDeletion = logs
                                     }
                                 )
                             )
@@ -240,9 +255,7 @@ fun SharedTransitionScope.CallLogsScreen(
                                         onCallLogsAction = onHandleCallLogsActions,
                                         onNavigate = onNavigate,
                                         onDeleteCallLog = {
-                                            onHandleCallLogsActions(
-                                                CallLogsAction.DeleteLogs(listOf(callLog.id))
-                                            )
+                                            pendingDeletion = listOf(callLog.id)
                                         },
                                         onClick = {
                                             if (sweetSelectState.isInSelectionMode) {

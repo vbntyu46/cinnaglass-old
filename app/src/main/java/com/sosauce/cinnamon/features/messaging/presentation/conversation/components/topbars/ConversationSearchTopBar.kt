@@ -4,11 +4,12 @@ package com.sosauce.cinnamon.features.messaging.presentation.conversation.compon
 
 import com.sosauce.cinnamon.core.ui.miuix.TextField
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,10 +77,14 @@ fun ConversationSearchTopBar(
             Spacer(Modifier.width(6.dp))
             TextField(
                 state = textFieldState,
+                // No animateContentSize here: the field is weighted, its slot is decided by the
+                // row. Animating its size made it lag behind the slot: when the match counter
+                // went away the right edge took a moment to come back and, meanwhile, the field
+                // overlapped the counter / arrows and the whole bar looked broken. The counter
+                // below now expands / shrinks horizontally, so the field follows it frame by frame.
                 modifier = Modifier
                     .weight(1f)
-                    .focusRequester(focusRequester)
-                    .animateContentSize(),
+                    .focusRequester(focusRequester),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 shape = FloatingToolbarDefaults.ContainerShape,
                 textStyle = MaterialTheme.typography.bodyLargeEmphasized,
@@ -115,8 +120,8 @@ fun ConversationSearchTopBar(
             )
             AnimatedVisibility(
                 visible = search.query.isNotBlank(),
-                enter = scaleIn() + fadeIn(),
-                exit = scaleOut() + fadeOut()
+                enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
             ) {
 
                 val style = MaterialTheme.typography.labelLargeEmphasized.copy(

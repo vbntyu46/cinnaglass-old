@@ -12,4 +12,16 @@
 
     </style>
 
+    <!--
+        Splash themes forced to the app theme (Android 13+, SplashScreen.setSplashScreenTheme):
+        with a dark app theme on a light system the splash used to be light, see ThemeBootstrap.kt
+    -->
+    <style name="Theme.CuteSplash.Dark">
+        <item name="windowSplashScreenBackground">@color/splashBackgroundDark</item>
+    </style>
+
+    <style name="Theme.CuteSplash.Light">
+        <item name="windowSplashScreenBackground">@color/splashBackgroundLight</item>
+    </style>
+
 </resources>

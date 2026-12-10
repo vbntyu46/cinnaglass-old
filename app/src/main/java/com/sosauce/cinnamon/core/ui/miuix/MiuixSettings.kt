@@ -57,6 +57,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sosauce.cinnamon.R
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.RectangleShape
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop as pageLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberPageLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.vibrancy
+import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSize
+import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSurface
+import com.sosauce.cinnamon.core.ui.glass.liquid.LocalLiquidBackdrop
+import com.sosauce.cinnamon.core.ui.glass.liquid.isLiquidGlassSupported
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -93,6 +106,11 @@ fun MiuixBackButton(onClick: () -> Unit) {
 
 /**
  * A full HyperOS page: Miuix [Scaffold] + collapsing large title [TopAppBar] + scrollable column.
+ *
+ * The page content is recorded (Kyant backdrop, Android 13+): the title bar is no longer a solid
+ * fill but a blur of the rows scrolling under it, and the back arrow is a floating liquid glass
+ * button in the bottom-left corner (where the other screens have theirs), refracting the same
+ * recording. Below Android 13 the bar keeps its opaque fill and the button its opaque fallback.
  */
 @Composable
 fun MiuixPage(
@@ -113,31 +131,49 @@ fun MiuixPage(
         )
         return
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = title,
-                scrollBehavior = scrollBehavior,
-                navigationIcon = { onNavigateUp?.let { MiuixBackButton(onClick = it) } },
-                actions = actions
-            )
+    val background = MiuixTheme.colorScheme.surface
+    val pageBackdrop = if (isLiquidGlassSupported()) rememberPageLayerBackdrop() else null
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = background,
+            topBar = {
+                TopAppBar(
+                    title = title,
+                    scrollBehavior = scrollBehavior,
+                    color = if (pageBackdrop != null) Color.Transparent else background,
+                    modifier = if (pageBackdrop != null) {
+                        Modifier.blurredBarBackground(pageBackdrop, background)
+                    } else Modifier,
+                    actions = actions
+                )
+            }
+        ) { paddingValues ->
+            // Only the content is recorded (with its opaque background), the bar and the back
+            // button are drawn outside of it, so the glass never samples itself.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (pageBackdrop != null) Modifier.pageLayerBackdrop(pageBackdrop) else Modifier)
+                    .background(background)
+            ) {
+                PageColumn(
+                    topPadding = paddingValues.calculateTopPadding(),
+                    hasBackButton = onNavigateUp != null,
+                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    content = content
+                )
+            }
         }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState())
-                .padding(top = paddingValues.calculateTopPadding())
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-            content = content
-        )
+        onNavigateUp?.let { navigateUp ->
+            CompositionLocalProvider(LocalLiquidBackdrop provides pageBackdrop) {
+                PageBackButton(onNavigateUp = navigateUp)
+            }
+        }
     }
 }
 
-/** Material 3 page: large collapsing top app bar + scrollable column. */
+/** Material 3 page: large collapsing top app bar + scrollable column, back button bottom-left. */
 @Composable
 private fun MaterialPage(
     title: String,
@@ -147,32 +183,84 @@ private fun MaterialPage(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    androidx.compose.material3.Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = { Text(text = title) },
-                navigationIcon = { onNavigateUp?.let { MiuixBackButton(onClick = it) } },
-                actions = actions,
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+    Box(modifier = modifier.fillMaxSize()) {
+        androidx.compose.material3.Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            topBar = {
+                LargeTopAppBar(
+                    title = { Text(text = title) },
+                    actions = actions,
+                    scrollBehavior = scrollBehavior,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    )
                 )
+            }
+        ) { paddingValues ->
+            PageColumn(
+                topPadding = paddingValues.calculateTopPadding(),
+                hasBackButton = onNavigateUp != null,
+                content = content
             )
         }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(top = paddingValues.calculateTopPadding())
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-            content = content
-        )
+        onNavigateUp?.let { PageBackButton(onNavigateUp = it) }
     }
 }
+
+@Composable
+private fun PageColumn(
+    topPadding: Dp,
+    hasBackButton: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = topPadding)
+            .navigationBarsPadding()
+            // the last row can scroll above the floating back button
+            .padding(
+                bottom = if (hasBackButton) {
+                    CuteNavigationButtonSize + PageBackButtonBottomPadding + 16.dp
+                } else 16.dp
+            ),
+        content = content
+    )
+}
+
+/** Floating back button of a settings page, bottom-left like on every other screen. */
+@Composable
+private fun BoxScope.PageBackButton(onNavigateUp: () -> Unit) {
+    CuteNavigationButtonSurface(
+        onNavigateUp = onNavigateUp,
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .navigationBarsPadding()
+            .padding(start = 15.dp, bottom = PageBackButtonBottomPadding)
+    )
+}
+
+private val PageBackButtonBottomPadding = 12.dp
+
+/**
+ * Background of a title bar that floats over [backdrop]: the rows scrolling under it are blurred
+ * and tinted with the page color, instead of being hidden by a solid fill.
+ */
+private fun Modifier.blurredBarBackground(backdrop: Backdrop, color: Color): Modifier =
+    drawBackdrop(
+        backdrop = backdrop,
+        shape = { RectangleShape },
+        effects = {
+            vibrancy()
+            blur(24.dp.toPx())
+        },
+        highlight = null,
+        shadow = null,
+        onDrawSurface = { drawRect(color.copy(alpha = 0.72f)) }
+    )
 
 /** Material 3 trailing chevron of clickable rows. */
 @Composable

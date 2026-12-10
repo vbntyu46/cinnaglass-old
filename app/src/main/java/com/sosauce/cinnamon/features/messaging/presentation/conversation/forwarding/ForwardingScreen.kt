@@ -26,10 +26,8 @@ import com.sosauce.cinnamon.core.ui.components.searchbars.SimpleSearchbar
 import com.sosauce.cinnamon.core.utils.getThreadIdOrCreate
 import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
 import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.Conversation
-import com.sosauce.cinnamon.core.ui.miuix.AnimatedFab
 import com.sosauce.nekobites.animations.bouncySpec
 import com.sosauce.cinnamon.core.ui.miuix.LoadingBox
-import com.sosauce.cinnamon.core.ui.style.styleColors
 @Composable
 fun ForwardingScreen(
     state: ForwardingState,
@@ -47,11 +45,7 @@ fun ForwardingScreen(
                     textFieldState = textFieldState,
                     placeholder = R.string.type_name_number,
                     navigationButton = {
-                        AnimatedFab(
-                            onClick = onNavigateBack,
-                            icon = R.drawable.back,
-                            containerColor = styleColors().surfaceContainerHigh
-                        )
+                        CuteNavigationButtonSurface(onNavigateUp = onNavigateBack)
                     }
                 )
             }

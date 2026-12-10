@@ -47,6 +47,9 @@
         android:name="android.permission.FOREGROUND_SERVICE"
         tools:ignore="ForegroundServicesPolicy" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <!-- Call recording (features/incall/recording/CallRecorder.kt), asked on first use -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.hardware.sensor.proximity" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -194,7 +197,7 @@
             android:name=".features.incall.CallService"
             android:exported="true"
             android:enabled="true"
-            android:foregroundServiceType="phoneCall"
+            android:foregroundServiceType="phoneCall|microphone"
             android:permission="android.permission.BIND_INCALL_SERVICE">
 
             <meta-data

@@ -14,7 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.retain.RetainedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -104,9 +108,29 @@ fun Nav(
         smsRoleLauncher.launchRoleRequest(context.createDefaultSmsIntent())
     }
 
-    LaunchedEffect(intent) { backStack.handleIntent(context, intent) }
+    // Handled once per intent: the back stack is saved, so after a recreation (rotation, theme or
+    // interface style change) handling the same intent again would push its screen a second time
+    var handledIntent by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(intent) {
+        if (!handledIntent) {
+            backStack.handleIntent(context, intent)
+            handledIntent = true
+        }
+    }
 
-
+    // Chat colors follow the screen on top: the conversation, its info page and its theming page
+    // use the thread's color, every other screen the app colors, as soon as the back stack changes.
+    val topScreen = backStack.lastOrNull() as? Screen
+    val chatThreadOnTop = when (topScreen) {
+        is Screen.ConversationDetails -> topScreen.threadId
+        is Screen.AboutConversation -> topScreen.threadId
+        is Screen.ConversationTheming -> topScreen.threadId.takeIf { it != GLOBAL_THREAD_ID }
+        else -> null
+    }
+    SideEffect { ChatColor.activeThreadId = chatThreadOnTop }
+    DisposableEffect(Unit) {
+        onDispose { ChatColor.activeThreadId = null }
+    }
 
     CompositionLocalProvider(
         LocalScreen provides (backStack.last() as Screen)
@@ -303,10 +327,8 @@ fun Nav(
                             }
                         }
 
-                        RetainedEffect(state.settings.color) {
-                            ChatColor.color = state.settings.color
-                            onRetire { ChatColor.color = null }
-                        }
+                        // the theme picks it up only while this thread is on top, see ChatColor
+                        SideEffect { ChatColor.register(key.threadId, state.settings.color) }
                         val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
                         simPicker?.let { picker ->
                             SimPickerDialog(

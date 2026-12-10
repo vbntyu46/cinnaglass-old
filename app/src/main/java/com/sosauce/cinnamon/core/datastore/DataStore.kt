@@ -77,18 +77,27 @@ data object PreferencesKeys {
 
 
 @Composable
-fun rememberAppTheme() =
-    rememberPreference(key = PreferencesKeys.THEME, defaultValue = CuteTheme.SYSTEM)
+fun rememberAppTheme(initialValue: String = CuteTheme.SYSTEM) =
+    rememberPreference(
+        key = PreferencesKeys.THEME,
+        defaultValue = CuteTheme.SYSTEM,
+        initialValue = initialValue
+    )
 
 @Composable
-fun rememberUseSystemFont() =
-    rememberPreference(key = PreferencesKeys.USE_SYSTEM_FONT, defaultValue = false)
+fun rememberUseSystemFont(initialValue: Boolean = false) =
+    rememberPreference(
+        key = PreferencesKeys.USE_SYSTEM_FONT,
+        defaultValue = false,
+        initialValue = initialValue
+    )
 
 @Composable
-fun rememberPaletteStyle() =
+fun rememberPaletteStyle(initialValue: String = CutePaletteStyle.TONAL_SPOT) =
     rememberPreference(
         key = PreferencesKeys.PALETTE_STYLE,
-        defaultValue = CutePaletteStyle.TONAL_SPOT
+        defaultValue = CutePaletteStyle.TONAL_SPOT,
+        initialValue = initialValue
     )
 
 @Composable

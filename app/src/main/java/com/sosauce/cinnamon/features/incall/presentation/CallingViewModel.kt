@@ -13,9 +13,11 @@ import com.sosauce.cinnamon.core.utils.getContactId
 import com.sosauce.cinnamon.features.contacts.data.local.contactSettings.ContactSettingsDao
 import com.sosauce.cinnamon.features.incall.AudioRoute
 import com.sosauce.cinnamon.features.incall.CallLauncher
+import com.sosauce.cinnamon.features.incall.CallState
 import com.sosauce.cinnamon.features.incall.InCallRepository
 import com.sosauce.cinnamon.features.incall.InCallState
 import com.sosauce.cinnamon.features.incall.LaunchCallResult
+import com.sosauce.cinnamon.features.incall.recording.CallRecorder
 import com.sosauce.cinnamon.features.phone.domain.CuteSimCard
 import com.sosauce.cinnamon.features.phone.domain.SimChoice
 import com.sosauce.cinnamon.features.phone.domain.SimPickerState
@@ -42,7 +44,8 @@ class CallingViewModel(
     private val inCallRepository: InCallRepository,
     private val callLauncher: CallLauncher,
     private val callingStateMapper: CallingStateMapper,
-    private val contactSettingsDao: ContactSettingsDao
+    private val contactSettingsDao: ContactSettingsDao,
+    private val callRecorder: CallRecorder
 ) : AndroidViewModel(application) {
 
     // Poster of the contact that may be associated with the primary call's number
@@ -61,8 +64,16 @@ class CallingViewModel(
         }
         .onStart { emit(null) }
 
-    val state = combine(callingStateMapper.callingState, poster) { state, poster ->
-        state.copy(poster = poster)
+    val state = combine(
+        callingStateMapper.callingState,
+        poster,
+        callRecorder.state
+    ) { state, poster, recording ->
+        state.copy(
+            poster = poster,
+            isRecording = recording.isRecording,
+            recordingStartedAt = recording.startedAtMillis
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -115,6 +126,12 @@ class CallingViewModel(
             is CallAction.HoldAndAnswer -> activeState?.ringingCall?.let { inCallRepository.answer(it.id) }
             is CallAction.EndAndAnswer -> activeState?.ringingCall?.let { inCallRepository.endAndAnswer(it.id) }
             is CallAction.SwapCalls -> inCallRepository.swap()
+            is CallAction.ToggleRecording -> {
+                val call = activeState?.primaryCall ?: return
+                // only a connected call can be recorded, the recording stops with the call
+                if (call.state != CallState.ACTIVE && !callRecorder.state.value.isRecording) return
+                callRecorder.toggle(callerName = call.contactName ?: call.number)
+            }
         }
     }
 
@@ -148,7 +165,9 @@ data class CallingState(
     val activeSim: CuteSimCard = CuteSimCard(),
     val isHdAudio: Boolean = false,
     val isWifiCall: Boolean = false,
-    val otherCall: OtherCall? = null // second call (call waiting / on hold), null when there's only one call
+    val otherCall: OtherCall? = null, // second call (call waiting / on hold), null when there's only one call
+    val isRecording: Boolean = false,
+    val recordingStartedAt: Long = 0L // wall clock, see CallRecorder
 
 )
 
@@ -177,6 +196,9 @@ sealed interface CallAction {
     data object HoldAndAnswer : CallAction
     data object EndAndAnswer : CallAction
     data object SwapCalls : CallAction
+
+    /** Starts / stops recording the current call (RECORD_AUDIO is asked by the call screen). */
+    data object ToggleRecording : CallAction
 }
 
 sealed interface CallEvents {

@@ -431,4 +431,22 @@
     <string name="confirm_before_call">Confirm before calling</string>
     <string name="confirm_before_call_desc">Ask for confirmation before placing a call, so a stray tap can\'t dial on its own</string>
     <string name="blocked_number">Blocked number</string>
+    <!-- Call log deletion confirmation -->
+    <plurals name="delete_call_logs">
+        <item quantity="one">Delete %d call log ?</item>
+        <item quantity="other">Delete %d call logs ?</item>
+    </plurals>
+    <plurals name="delete_call_logs_u_sure">
+        <item quantity="one">Are you sure you want to delete %d call log ? This action cannot be undone !</item>
+        <item quantity="other">Are you sure you want to delete %d call logs ? This action cannot be undone !</item>
+    </plurals>
+
+    <!-- Call recording -->
+    <string name="call_record">Record</string>
+    <string name="call_recording">Recording</string>
+    <string name="call_recording_started">Recording the call. Recording a call may require the consent of everyone on it.</string>
+    <string name="call_recording_saved">Recording saved to %1$s</string>
+    <string name="call_recording_failed">Couldn\'t record this call</string>
+    <string name="call_recording_permission">Microphone access is needed to record calls</string>
+    <string name="call_recording_silent">No sound is reaching the recording: Android doesn\'t let this device record call audio. Putting the call on the speaker may help.</string>
 </resources>

@@ -45,10 +45,14 @@ fun CinnamonTheme(
     // Read once per Activity: switching style recreates the Activity (full UI reset, see
     // core/ui/style/UiStyle.kt), so the whole tree is always built with a single component family.
     val uiStyle = remember { context.readUiStyleBlocking() }
-    val theme by rememberAppTheme()
+    // Stored values read before the first frame: composing with the defaults first (SYSTEM theme,
+    // default palette) and switching a few frames later was the white flash on launch and when
+    // the call screen opened with a custom theme. See ThemeBootstrap.kt.
+    val storedTheme = remember { context.readThemePrefsBlocking() }
+    val theme by rememberAppTheme(initialValue = storedTheme.theme)
     val isSystemInDarkTheme = isSystemInDarkTheme()
-    val useSystemFont by rememberUseSystemFont()
-    val paletteStyle by rememberPaletteStyle()
+    val useSystemFont by rememberUseSystemFont(initialValue = storedTheme.useSystemFont)
+    val paletteStyle by rememberPaletteStyle(initialValue = storedTheme.paletteStyle)
     val isDark = when (theme) {
         CuteTheme.SYSTEM -> isSystemInDarkTheme
         CuteTheme.DARK, CuteTheme.AMOLED -> true

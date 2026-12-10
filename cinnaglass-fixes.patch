@@ -1,0 +1,1951 @@
+diff --git a/app/src/debug/res/xml/shortcuts.xml b/app/src/debug/res/xml/shortcuts.xml
+new file mode 100644
+--- /dev/null
++++ b/app/src/debug/res/xml/shortcuts.xml
+@@ -0,0 +1,47 @@
++<!--
++    Debug builds are installed as com.sosauce.cinnamon.debug (applicationIdSuffix): the shortcuts of
++    main/ pointed at the release package, so on a debug install every shortcut failed with
++    "app isn't installed". This file replaces main/res/xml/shortcuts.xml for the debug build type.
++    Keep both files in sync.
++-->
++<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
++    <shortcut
++        android:shortcutId="messages"
++        android:enabled="true"
++        android:icon="@drawable/message_rounded"
++        android:shortcutShortLabel="@string/messages">
++        <intent
++            android:action="messages"
++            android:targetPackage="com.sosauce.cinnamon.debug"
++            android:targetClass="com.sosauce.cinnamon.app.MainActivity" />
++        <categories android:name="android.shortcut.conversation" />
++        <capability-binding android:key="message" />
++    </shortcut>
++
++    <shortcut
++        android:shortcutId="contacts"
++        android:enabled="true"
++        android:icon="@drawable/contacts"
++        android:shortcutShortLabel="@string/contacts">
++        <intent
++            android:action="contacts"
++            android:targetPackage="com.sosauce.cinnamon.debug"
++            android:targetClass="com.sosauce.cinnamon.app.MainActivity" />
++        <categories android:name="android.shortcut.conversation" />
++        <capability-binding android:key="contacts" />
++    </shortcut>
++
++    <shortcut
++        android:shortcutId="dialpad"
++        android:enabled="true"
++        android:icon="@drawable/dialpad"
++        android:shortcutShortLabel="@string/dialer">
++        <intent
++            android:action="dialpad"
++            android:targetPackage="com.sosauce.cinnamon.debug"
++            android:targetClass="com.sosauce.cinnamon.app.MainActivity" />
++        <categories android:name="android.shortcut.conversation" />
++        <capability-binding android:key="dialpad" />
++    </shortcut>
++    <!-- Specify more shortcuts here. -->
++</shortcuts>
+\ No newline at end of file
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -47,6 +47,9 @@
+         android:name="android.permission.FOREGROUND_SERVICE"
+         tools:ignore="ForegroundServicesPolicy" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
++    <!-- Call recording (features/incall/recording/CallRecorder.kt), asked on first use -->
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+     <uses-permission android:name="android.hardware.sensor.proximity" />
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
+@@ -194,7 +197,7 @@
+             android:name=".features.incall.CallService"
+             android:exported="true"
+             android:enabled="true"
+-            android:foregroundServiceType="phoneCall"
++            android:foregroundServiceType="phoneCall|microphone"
+             android:permission="android.permission.BIND_INCALL_SERVICE">
+ 
+             <meta-data
+diff --git a/app/src/main/java/com/sosauce/cinnamon/app/MainActivity.kt b/app/src/main/java/com/sosauce/cinnamon/app/MainActivity.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/app/MainActivity.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/app/MainActivity.kt
+@@ -21,6 +21,7 @@
+ import com.sosauce.cinnamon.core.datastore.rememberLastCrash
+ import com.sosauce.cinnamon.core.ui.CinnamonTheme
+ import com.sosauce.cinnamon.core.ui.CrashScreen
++import com.sosauce.cinnamon.core.ui.applyStoredThemeToWindow
+ import com.sosauce.cinnamon.core.utils.PermissionUtils
+ import com.sosauce.cinnamon.setup.SetupScreen
+ import kotlinx.coroutines.flow.first
+@@ -37,6 +38,8 @@
+         super.onCreate(savedInstanceState)
+         installSplashScreen()
+         enableEdgeToEdge()
++        // window + bars in the stored theme before the first Compose frame (no white flash)
++        applyStoredThemeToWindow()
+         bindAppLockSecureFlag(appLockManager)
+ 
+ 
+diff --git a/app/src/main/java/com/sosauce/cinnamon/app/navigation/HandleIntents.kt b/app/src/main/java/com/sosauce/cinnamon/app/navigation/HandleIntents.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/app/navigation/HandleIntents.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/app/navigation/HandleIntents.kt
+@@ -7,6 +7,15 @@
+ import com.sosauce.cinnamon.core.utils.CuteIntents
+ import com.sosauce.cinnamon.core.utils.getThreadIdOrCreate
+ 
++/**
++ * Opens the screen an intent asks for.
++ *
++ * Everything goes through [navigate] (remove, then add): a plain `add` pushed a second copy of a
++ * screen that was already in the back stack. The launcher shortcuts ("quick actions" on the app
++ * icon) hit that every time with the default tab: Messages on top of Messages, Dialer on top of
++ * Dialer. Nav3 keys its saved state by entry, two equal entries crash the app at launch, which
++ * the user got as a launch error / the crash screen.
++ */
+ fun NavBackStack<NavKey>.handleIntent(
+     context: Context,
+     intent: Intent?
+@@ -16,16 +25,18 @@
+     when (intent.action) {
+         CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD -> {
+             val threadId = intent.getLongExtra("threadId", 0L)
+-            add(Screen.ConversationDetails(threadId))
++            navigate(Screen.ConversationDetails(threadId))
+         }
+ 
+-        CuteIntents.SHORTCUT_MESSAGES -> add(Screen.Conversations)
+-        CuteIntents.SHORTCUT_CONTACTS -> add(Screen.Contacts)
+-        CuteIntents.SHORTCUT_DIALPAD -> add(Screen.Dialer())
++        CuteIntents.SHORTCUT_MESSAGES -> openTab(Screen.Conversations)
++        CuteIntents.SHORTCUT_CONTACTS -> openTab(Screen.Contacts)
++        CuteIntents.SHORTCUT_DIALPAD -> openTab(Screen.Dialer())
+ 
+         Intent.ACTION_DIAL -> {
+             val number = intent.data?.schemeSpecificPart.orEmpty().replace('%', ' ')
+-            add(Screen.Dialer(number))
++            // any dialer already in the stack is replaced by the one with the number
++            removeAll { it is Screen.Dialer }
++            navigate(Screen.Dialer(number))
+         }
+ 
+         Intent.ACTION_SENDTO -> {
+@@ -35,11 +46,15 @@
+                 .orEmpty()
+                 .getThreadIdOrCreate(context)
+             val message = intent.getStringExtra("sms_body") ?: ""
+-            add(Screen.ConversationDetails(threadId, message))
++            navigate(Screen.ConversationDetails(threadId, message))
+         }
+ 
+         else -> return
+     }
++}
+ 
+-
++/** A main tab from a shortcut: brought to the top, never duplicated. */
++private fun NavBackStack<NavKey>.openTab(tab: Screen) {
++    if (tab is Screen.Dialer) removeAll { it is Screen.Dialer }
++    navigate(tab)
+ }
+\ No newline at end of file
+diff --git a/app/src/main/java/com/sosauce/cinnamon/app/navigation/Navigation.kt b/app/src/main/java/com/sosauce/cinnamon/app/navigation/Navigation.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/app/navigation/Navigation.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/app/navigation/Navigation.kt
+@@ -14,7 +14,11 @@
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.retain.RetainedEffect
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.SideEffect
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalResources
+@@ -104,9 +108,29 @@
+         smsRoleLauncher.launchRoleRequest(context.createDefaultSmsIntent())
+     }
+ 
+-    LaunchedEffect(intent) { backStack.handleIntent(context, intent) }
+-
+-
++    // Handled once per intent: the back stack is saved, so after a recreation (rotation, theme or
++    // interface style change) handling the same intent again would push its screen a second time
++    var handledIntent by rememberSaveable { mutableStateOf(false) }
++    LaunchedEffect(intent) {
++        if (!handledIntent) {
++            backStack.handleIntent(context, intent)
++            handledIntent = true
++        }
++    }
++
++    // Chat colors follow the screen on top: the conversation, its info page and its theming page
++    // use the thread's color, every other screen the app colors, as soon as the back stack changes.
++    val topScreen = backStack.lastOrNull() as? Screen
++    val chatThreadOnTop = when (topScreen) {
++        is Screen.ConversationDetails -> topScreen.threadId
++        is Screen.AboutConversation -> topScreen.threadId
++        is Screen.ConversationTheming -> topScreen.threadId.takeIf { it != GLOBAL_THREAD_ID }
++        else -> null
++    }
++    SideEffect { ChatColor.activeThreadId = chatThreadOnTop }
++    DisposableEffect(Unit) {
++        onDispose { ChatColor.activeThreadId = null }
++    }
+ 
+     CompositionLocalProvider(
+         LocalScreen provides (backStack.last() as Screen)
+@@ -303,10 +327,8 @@
+                             }
+                         }
+ 
+-                        RetainedEffect(state.settings.color) {
+-                            ChatColor.color = state.settings.color
+-                            onRetire { ChatColor.color = null }
+-                        }
++                        // the theme picks it up only while this thread is on top, see ChatColor
++                        SideEffect { ChatColor.register(key.threadId, state.settings.color) }
+                         val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                         simPicker?.let { picker ->
+                             SimPickerDialog(
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/datastore/DataStore.kt b/app/src/main/java/com/sosauce/cinnamon/core/datastore/DataStore.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/datastore/DataStore.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/datastore/DataStore.kt
+@@ -77,18 +77,27 @@
+ 
+ 
+ @Composable
+-fun rememberAppTheme() =
+-    rememberPreference(key = PreferencesKeys.THEME, defaultValue = CuteTheme.SYSTEM)
++fun rememberAppTheme(initialValue: String = CuteTheme.SYSTEM) =
++    rememberPreference(
++        key = PreferencesKeys.THEME,
++        defaultValue = CuteTheme.SYSTEM,
++        initialValue = initialValue
++    )
+ 
+ @Composable
+-fun rememberUseSystemFont() =
+-    rememberPreference(key = PreferencesKeys.USE_SYSTEM_FONT, defaultValue = false)
++fun rememberUseSystemFont(initialValue: Boolean = false) =
++    rememberPreference(
++        key = PreferencesKeys.USE_SYSTEM_FONT,
++        defaultValue = false,
++        initialValue = initialValue
++    )
+ 
+ @Composable
+-fun rememberPaletteStyle() =
++fun rememberPaletteStyle(initialValue: String = CutePaletteStyle.TONAL_SPOT) =
+     rememberPreference(
+         key = PreferencesKeys.PALETTE_STYLE,
+-        defaultValue = CutePaletteStyle.TONAL_SPOT
++        defaultValue = CutePaletteStyle.TONAL_SPOT,
++        initialValue = initialValue
+     )
+ 
+ @Composable
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/datastore/SettingsExt.kt b/app/src/main/java/com/sosauce/cinnamon/core/datastore/SettingsExt.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/datastore/SettingsExt.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/datastore/SettingsExt.kt
+@@ -14,17 +14,23 @@
+ import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.launch
+ 
++/**
++ * @param initialValue shown until DataStore emits. Defaults to [defaultValue]; pass the stored
++ *   value when it's already known (read synchronously) so the first frames aren't drawn with the
++ *   default, see core/ui/ThemeBootstrap.kt.
++ */
+ @Composable
+ fun <T> rememberPreference(
+     key: Preferences.Key<T>,
+     defaultValue: T,
++    initialValue: T = defaultValue,
+ ): MutableState<T> {
+     val coroutineScope = rememberCoroutineScope()
+     val context = LocalContext.current
+     val state by remember {
+         context.dataStore.data
+             .map { it[key] ?: defaultValue }
+-    }.collectAsStateWithLifecycle(defaultValue)
++    }.collectAsStateWithLifecycle(initialValue)
+ 
+     return remember(state) {
+         object : MutableState<T> {
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/di/AppModule.kt b/app/src/main/java/com/sosauce/cinnamon/core/di/AppModule.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/di/AppModule.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/di/AppModule.kt
+@@ -19,6 +19,7 @@
+ import com.sosauce.cinnamon.features.incall.CallLauncher
+ import com.sosauce.cinnamon.features.incall.InCallRepository
+ import com.sosauce.cinnamon.features.incall.presentation.CallingStateMapper
++import com.sosauce.cinnamon.features.incall.recording.CallRecorder
+ import com.sosauce.cinnamon.features.contacts.data.backup.ContactsImportRepository
+ import com.sosauce.cinnamon.features.contacts.data.local.contactSettings.ContactSettingsDao
+ import com.sosauce.cinnamon.features.contacts.data.local.contactSettings.ContactSettingsDatabase
+@@ -126,6 +127,7 @@
+     singleOf(::InCallRepository)
+     singleOf(::CallLauncher)
+     singleOf(::CallingStateMapper)
++    singleOf(::CallRecorder)
+     singleOf(::MessageNotificationManager)
+     singleOf(::CallNotificationManager)
+     singleOf(::CuteTelephonyManager)
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/Theme.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/Theme.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/ui/Theme.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/Theme.kt
+@@ -45,10 +45,14 @@
+     // Read once per Activity: switching style recreates the Activity (full UI reset, see
+     // core/ui/style/UiStyle.kt), so the whole tree is always built with a single component family.
+     val uiStyle = remember { context.readUiStyleBlocking() }
+-    val theme by rememberAppTheme()
++    // Stored values read before the first frame: composing with the defaults first (SYSTEM theme,
++    // default palette) and switching a few frames later was the white flash on launch and when
++    // the call screen opened with a custom theme. See ThemeBootstrap.kt.
++    val storedTheme = remember { context.readThemePrefsBlocking() }
++    val theme by rememberAppTheme(initialValue = storedTheme.theme)
+     val isSystemInDarkTheme = isSystemInDarkTheme()
+-    val useSystemFont by rememberUseSystemFont()
+-    val paletteStyle by rememberPaletteStyle()
++    val useSystemFont by rememberUseSystemFont(initialValue = storedTheme.useSystemFont)
++    val paletteStyle by rememberPaletteStyle(initialValue = storedTheme.paletteStyle)
+     val isDark = when (theme) {
+         CuteTheme.SYSTEM -> isSystemInDarkTheme
+         CuteTheme.DARK, CuteTheme.AMOLED -> true
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/ThemeBootstrap.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/ThemeBootstrap.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/ThemeBootstrap.kt
+@@ -0,0 +1,84 @@
++package com.sosauce.cinnamon.core.ui
++
++import android.app.Activity
++import android.content.Context
++import android.content.res.Configuration
++import android.graphics.drawable.ColorDrawable
++import android.os.Build
++import androidx.core.view.WindowCompat
++import com.sosauce.cinnamon.R
++import com.sosauce.cinnamon.core.datastore.PreferencesKeys
++import com.sosauce.cinnamon.core.datastore.dataStore
++import com.sosauce.cinnamon.core.utils.CutePaletteStyle
++import com.sosauce.cinnamon.core.utils.CuteTheme
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.runBlocking
++
++/**
++ * Theme preferences as stored, read synchronously.
++ *
++ * `rememberPreference` starts from its default value and only gets the stored one after DataStore
++ * has emitted, a few frames later. For the theme that meant: the first frames of every Activity
++ * were composed with the SYSTEM theme and the default palette, then everything switched to the
++ * user's theme. With a dark/AMOLED theme on a light system (or the other way round) that was the
++ * ~0.5 s white flash when opening the app and when the call screen showed up.
++ */
++data class StoredThemePrefs(
++    val theme: String = CuteTheme.SYSTEM,
++    val paletteStyle: String = CutePaletteStyle.TONAL_SPOT,
++    val useSystemFont: Boolean = false
++)
++
++fun Context.readThemePrefsBlocking(): StoredThemePrefs = runCatching {
++    runBlocking {
++        val prefs = dataStore.data.first()
++        StoredThemePrefs(
++            theme = prefs[PreferencesKeys.THEME] ?: CuteTheme.SYSTEM,
++            paletteStyle = prefs[PreferencesKeys.PALETTE_STYLE] ?: CutePaletteStyle.TONAL_SPOT,
++            useSystemFont = prefs[PreferencesKeys.USE_SYSTEM_FONT] ?: false
++        )
++    }
++}.getOrDefault(StoredThemePrefs())
++
++fun Context.isStoredThemeDark(theme: String): Boolean = when (theme) {
++    CuteTheme.DARK, CuteTheme.AMOLED -> true
++    CuteTheme.LIGHT -> false
++    else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
++            Configuration.UI_MODE_NIGHT_YES
++}
++
++/**
++ * Call in `onCreate`, after `enableEdgeToEdge()` and before `setContent`.
++ *
++ * - paints the window in the stored theme's background, so nothing light shows before the
++ *   first Compose frame (the window background follows the *system* night mode otherwise);
++ * - sets the system bar icon colors for that theme right away;
++ * - Android 13+: makes the next launch's splash screen use the stored theme too.
++ */
++fun Activity.applyStoredThemeToWindow(prefs: StoredThemePrefs = readThemePrefsBlocking()) {
++    val isDark = isStoredThemeDark(prefs.theme)
++
++    window.setBackgroundDrawable(
++        ColorDrawable(if (isDark) WINDOW_BACKGROUND_DARK else WINDOW_BACKGROUND_LIGHT)
++    )
++    WindowCompat.getInsetsController(window, window.decorView).apply {
++        isAppearanceLightStatusBars = !isDark
++        isAppearanceLightNavigationBars = !isDark
++    }
++
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
++        runCatching {
++            splashScreen.setSplashScreenTheme(
++                when (prefs.theme) {
++                    CuteTheme.DARK, CuteTheme.AMOLED -> R.style.Theme_CuteSplash_Dark
++                    CuteTheme.LIGHT -> R.style.Theme_CuteSplash_Light
++                    else -> R.style.Theme_CuteSplash
++                }
++            )
++        }
++    }
++}
++
++// same values as @color/backgroundDark (values / values-night)
++private const val WINDOW_BACKGROUND_LIGHT = 0xFFF7F7F7.toInt()
++private const val WINDOW_BACKGROUND_DARK = 0xFF000000.toInt()
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/ThemeUtils.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/ThemeUtils.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/ui/ThemeUtils.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/ThemeUtils.kt
+@@ -8,6 +8,7 @@
+ import androidx.compose.material3.lightColorScheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateMapOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.graphics.Color
+@@ -43,6 +44,32 @@
+     }
+ }
+ 
++/**
++ * Per-chat color applied to the whole theme (CinnamonTheme) while a conversation is on screen.
++ *
++ * It used to be a single global value set by the conversation screen and cleared by its
++ * RetainedEffect's `onRetire`. Retiring happens late (after the exit transition, and not at all
++ * while the entry is kept in the back stack), so the chat colors stayed on the main screens for
++ * about a second after going back, and after some flows (chat -> contact / settings, a second
++ * chat on top of the first, activity recreation) a stale or cleared value was left behind and
++ * the colors stayed wrong until the app was restarted.
++ *
++ * Now the color is derived: screens [register] the color of their thread, and the navigation host
++ * says which thread is on top ([activeThreadId], null on every other screen). Both are snapshot
++ * state, so the theme follows the back stack immediately and can't get stuck.
++ */
+ object ChatColor {
+-    var color by mutableStateOf<Color?>(null)
++    private val threadColors = mutableStateMapOf<Long, Color>()
++
++    /** Thread of the conversation screen currently on top, null on any other screen. */
++    var activeThreadId by mutableStateOf<Long?>(null)
++
++    val color: Color?
++        get() = activeThreadId?.let { threadColors[it] }
++
++    fun register(threadId: Long, color: Color?) {
++        // called on every composition of the conversation: only write real changes
++        if (threadColors[threadId] == color) return
++        if (color == null) threadColors.remove(threadId) else threadColors[threadId] = color
++    }
+ }
+\ No newline at end of file
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/components/buttons/CuteNavigationButton.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/components/buttons/CuteNavigationButton.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/ui/components/buttons/CuteNavigationButton.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/components/buttons/CuteNavigationButton.kt
+@@ -4,16 +4,25 @@
+ 
+ import androidx.compose.foundation.layout.navigationBarsPadding
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
+ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+-import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import com.sosauce.cinnamon.R
++import com.sosauce.cinnamon.core.ui.glass.GlassIcon
++import com.sosauce.cinnamon.core.ui.glass.liquid.LiquidIconButton
+ import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
+ import com.sosauce.cinnamon.core.ui.miuix.AnimatedFab
++import com.sosauce.cinnamon.core.ui.style.isMaterial
+ import com.sosauce.cinnamon.core.ui.style.styleColors
++
++/** Size of the floating back button, also used by pages to keep their last row above it. */
++val CuteNavigationButtonSize: Dp = 56.dp
++
+ @Composable
+ fun CuteNavigationButton(
+     modifier: Modifier = Modifier,
+@@ -30,17 +39,38 @@
+ }
+ 
+ /**
+- * A [CuteNavigationButton] without any modifier pre-applied
++ * A [CuteNavigationButton] without any modifier pre-applied.
++ *
++ * ZeroUI: round liquid glass button (refracts the page it floats on, like the other glass bars).
++ * Material 3: tonal FAB, as before.
+  */
+ @Composable
+ fun CuteNavigationButtonSurface(
+     modifier: Modifier = Modifier,
+     onNavigateUp: () -> Unit
+ ) {
+-    AnimatedFab(
++    val description = stringResource(R.string.back)
++
++    if (isMaterial()) {
++        AnimatedFab(
++            modifier = modifier,
++            onClick = onNavigateUp,
++            icon = R.drawable.back,
++            containerColor = styleColors().surfaceContainerHigh,
++            contentDescription = description
++        )
++        return
++    }
++
++    LiquidIconButton(
++        onClick = onNavigateUp,
+         modifier = modifier,
+-        onClick = onNavigateUp,
+-        icon = R.drawable.back,
+-        containerColor = styleColors().surfaceContainerHigh
+-    )
+-}
+\ No newline at end of file
++        size = CuteNavigationButtonSize
++    ) {
++        GlassIcon(
++            icon = R.drawable.back,
++            contentDescription = description,
++            modifier = Modifier.size(26.dp)
++        )
++    }
++}
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/GlassScaffold.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/GlassScaffold.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/GlassScaffold.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/GlassScaffold.kt
+@@ -42,8 +42,8 @@
+ @Composable
+ fun GlassScaffold(
+     modifier: Modifier = Modifier,
+-    topBar: @Composable () -> Unit = {},
+-    bottomBar: @Composable () -> Unit = {},
++    topBar: @Composable () -> Unit = NoBar,
++    bottomBar: @Composable () -> Unit = NoBar,
+     snackbarHost: @Composable () -> Unit = {},
+     floatingActionButton: @Composable () -> Unit = {},
+     floatingActionButtonPosition: FabPosition = FabPosition.End,
+@@ -72,8 +72,18 @@
+     ) {
+         Box(modifier = modifier.fillMaxSize()) {
+             androidx.compose.material3.Scaffold(
+-                topBar = { Box(Modifier.fillMaxWidth().then(barsModifier)) { topBar() } },
+-                bottomBar = { Box(Modifier.fillMaxWidth().then(barsModifier)) { bottomBar() } },
++                // A slot the screen didn't fill must stay EMPTY. Wrapping the default `{}` in a Box
++                // still gave Scaffold a (0 px high) top bar, and Scaffold then used that bar's
++                // height instead of the status bar inset: every screen without a top bar got
++                // `paddingValues.top == 0` and its first row was drawn under the status bar
++                // (dialer favorites, voicemail, archive, new conversation, forwarding, contact
++                // editor, setup, call screen…). Same for the navigation bar at the bottom.
++                topBar = if (topBar === NoBar) NoBar else {
++                    { Box(Modifier.fillMaxWidth().then(barsModifier)) { topBar() } }
++                },
++                bottomBar = if (bottomBar === NoBar) NoBar else {
++                    { Box(Modifier.fillMaxWidth().then(barsModifier)) { bottomBar() } }
++                },
+                 snackbarHost = snackbarHost,
+                 floatingActionButton = { Box(barsModifier) { floatingActionButton() } },
+                 floatingActionButtonPosition = floatingActionButtonPosition,
+@@ -100,6 +110,9 @@
+     }
+ }
+ 
++/** Default of the bar slots: lets [GlassScaffold] tell "no bar" from a bar the screen provided. */
++private val NoBar: @Composable () -> Unit = {}
++
+ @Composable
+ private fun glassBarsAboveSharedElements(scope: SharedTransitionScope): Modifier {
+     val navScope = LocalNavAnimatedContentScope.current
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/liquid/LiquidGlass.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/liquid/LiquidGlass.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/liquid/LiquidGlass.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/glass/liquid/LiquidGlass.kt
+@@ -40,6 +40,7 @@
+ import androidx.compose.ui.graphics.BlendMode
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.isSpecified
+ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.unit.Dp
+@@ -67,6 +68,9 @@
+  * Null below Android 13 (no RuntimeShader): liquid components draw an opaque fallback.
+  */
+ val LocalLiquidBackdrop = compositionLocalOf<LayerBackdrop?> { null }
++
++/** Alpha of the icon / label of a disabled liquid button (the glass itself stays opaque). */
++private const val DisabledContentAlpha = 0.38f
+ 
+ /** True on Android 13 and above. */
+ @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+@@ -228,7 +232,6 @@
+ 
+     Row(
+         modifier
+-            .alpha(if (enabled) 1f else 0.5f)
+             .drawBackdrop(
+                 backdrop = backdrop,
+                 shape = { Capsule() },
+@@ -275,6 +278,13 @@
+             )
+             .then(interactiveHighlight.modifier)
+             .then(if (enabled) interactiveHighlight.gestureModifier else Modifier)
++            // Disabled = dimmed content, never a dimmed glass. An alpha below 1 on the whole
++            // button rendered it through an offscreen layer clipped to its bounding box: the
++            // shadow and the rim light of the round glass were cut along that box, which drew a
++            // see-through square around the dialpad backspace (disabled while the field is
++            // empty) and made the glass itself fade almost completely over the dialpad panel.
++            // This layer comes after drawBackdrop, so it only covers the icon / label.
++            .graphicsLayer { alpha = if (enabled) 1f else DisabledContentAlpha }
+             .defaultMinSize(minHeight = minHeight)
+             .padding(contentPadding),
+         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixCompat.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixCompat.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixCompat.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixCompat.kt
+@@ -140,7 +140,9 @@
+ 
+     val styledContent: @Composable RowScope.() -> Unit = {
+         ProvideMiuixContentColor(contentColor) {
+-            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
++            // centered: a label that wraps (long translations in half-width dialog buttons)
++            // keeps its lines in the middle of the button
++            ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center)) {
+                 content()
+             }
+         }
+diff --git a/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixSettings.kt b/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixSettings.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixSettings.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/core/ui/miuix/MiuixSettings.kt
+@@ -57,6 +57,19 @@
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import com.sosauce.cinnamon.R
++import androidx.compose.foundation.layout.BoxScope
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.ui.graphics.RectangleShape
++import com.kyant.backdrop.Backdrop
++import com.kyant.backdrop.backdrops.layerBackdrop as pageLayerBackdrop
++import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberPageLayerBackdrop
++import com.kyant.backdrop.drawBackdrop
++import com.kyant.backdrop.effects.blur
++import com.kyant.backdrop.effects.vibrancy
++import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSize
++import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSurface
++import com.sosauce.cinnamon.core.ui.glass.liquid.LocalLiquidBackdrop
++import com.sosauce.cinnamon.core.ui.glass.liquid.isLiquidGlassSupported
+ import top.yukonga.miuix.kmp.basic.BasicComponent
+ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+ import top.yukonga.miuix.kmp.basic.Card
+@@ -93,6 +106,11 @@
+ 
+ /**
+  * A full HyperOS page: Miuix [Scaffold] + collapsing large title [TopAppBar] + scrollable column.
++ *
++ * The page content is recorded (Kyant backdrop, Android 13+): the title bar is no longer a solid
++ * fill but a blur of the rows scrolling under it, and the back arrow is a floating liquid glass
++ * button in the bottom-left corner (where the other screens have theirs), refracting the same
++ * recording. Below Android 13 the bar keeps its opaque fill and the button its opaque fallback.
+  */
+ @Composable
+ fun MiuixPage(
+@@ -113,31 +131,49 @@
+         )
+         return
+     }
+-    Scaffold(
+-        modifier = modifier,
+-        topBar = {
+-            TopAppBar(
+-                title = title,
+-                scrollBehavior = scrollBehavior,
+-                navigationIcon = { onNavigateUp?.let { MiuixBackButton(onClick = it) } },
+-                actions = actions
+-            )
+-        }
+-    ) { paddingValues ->
+-        Column(
+-            modifier = Modifier
+-                .fillMaxSize()
+-                .nestedScroll(scrollBehavior.nestedScrollConnection)
+-                .verticalScroll(rememberScrollState())
+-                .padding(top = paddingValues.calculateTopPadding())
+-                .navigationBarsPadding()
+-                .padding(bottom = 16.dp),
+-            content = content
+-        )
+-    }
+-}
+-
+-/** Material 3 page: large collapsing top app bar + scrollable column. */
++    val background = MiuixTheme.colorScheme.surface
++    val pageBackdrop = if (isLiquidGlassSupported()) rememberPageLayerBackdrop() else null
++
++    Box(modifier = modifier.fillMaxSize()) {
++        Scaffold(
++            containerColor = background,
++            topBar = {
++                TopAppBar(
++                    title = title,
++                    scrollBehavior = scrollBehavior,
++                    color = if (pageBackdrop != null) Color.Transparent else background,
++                    modifier = if (pageBackdrop != null) {
++                        Modifier.blurredBarBackground(pageBackdrop, background)
++                    } else Modifier,
++                    actions = actions
++                )
++            }
++        ) { paddingValues ->
++            // Only the content is recorded (with its opaque background), the bar and the back
++            // button are drawn outside of it, so the glass never samples itself.
++            Box(
++                modifier = Modifier
++                    .fillMaxSize()
++                    .then(if (pageBackdrop != null) Modifier.pageLayerBackdrop(pageBackdrop) else Modifier)
++                    .background(background)
++            ) {
++                PageColumn(
++                    topPadding = paddingValues.calculateTopPadding(),
++                    hasBackButton = onNavigateUp != null,
++                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
++                    content = content
++                )
++            }
++        }
++        onNavigateUp?.let { navigateUp ->
++            CompositionLocalProvider(LocalLiquidBackdrop provides pageBackdrop) {
++                PageBackButton(onNavigateUp = navigateUp)
++            }
++        }
++    }
++}
++
++/** Material 3 page: large collapsing top app bar + scrollable column, back button bottom-left. */
+ @Composable
+ private fun MaterialPage(
+     title: String,
+@@ -147,32 +183,84 @@
+     content: @Composable ColumnScope.() -> Unit
+ ) {
+     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+-    androidx.compose.material3.Scaffold(
+-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+-        topBar = {
+-            LargeTopAppBar(
+-                title = { Text(text = title) },
+-                navigationIcon = { onNavigateUp?.let { MiuixBackButton(onClick = it) } },
+-                actions = actions,
+-                scrollBehavior = scrollBehavior,
+-                colors = TopAppBarDefaults.topAppBarColors(
+-                    containerColor = MaterialTheme.colorScheme.surface,
+-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
++    Box(modifier = modifier.fillMaxSize()) {
++        androidx.compose.material3.Scaffold(
++            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
++            topBar = {
++                LargeTopAppBar(
++                    title = { Text(text = title) },
++                    actions = actions,
++                    scrollBehavior = scrollBehavior,
++                    colors = TopAppBarDefaults.topAppBarColors(
++                        containerColor = MaterialTheme.colorScheme.surface,
++                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
++                    )
+                 )
++            }
++        ) { paddingValues ->
++            PageColumn(
++                topPadding = paddingValues.calculateTopPadding(),
++                hasBackButton = onNavigateUp != null,
++                content = content
+             )
+         }
+-    ) { paddingValues ->
+-        Column(
+-            modifier = Modifier
+-                .fillMaxSize()
+-                .verticalScroll(rememberScrollState())
+-                .padding(top = paddingValues.calculateTopPadding())
+-                .navigationBarsPadding()
+-                .padding(bottom = 16.dp),
+-            content = content
+-        )
+-    }
+-}
++        onNavigateUp?.let { PageBackButton(onNavigateUp = it) }
++    }
++}
++
++@Composable
++private fun PageColumn(
++    topPadding: Dp,
++    hasBackButton: Boolean,
++    modifier: Modifier = Modifier,
++    content: @Composable ColumnScope.() -> Unit
++) {
++    Column(
++        modifier = modifier
++            .fillMaxSize()
++            .verticalScroll(rememberScrollState())
++            .padding(top = topPadding)
++            .navigationBarsPadding()
++            // the last row can scroll above the floating back button
++            .padding(
++                bottom = if (hasBackButton) {
++                    CuteNavigationButtonSize + PageBackButtonBottomPadding + 16.dp
++                } else 16.dp
++            ),
++        content = content
++    )
++}
++
++/** Floating back button of a settings page, bottom-left like on every other screen. */
++@Composable
++private fun BoxScope.PageBackButton(onNavigateUp: () -> Unit) {
++    CuteNavigationButtonSurface(
++        onNavigateUp = onNavigateUp,
++        modifier = Modifier
++            .align(Alignment.BottomStart)
++            .navigationBarsPadding()
++            .padding(start = 15.dp, bottom = PageBackButtonBottomPadding)
++    )
++}
++
++private val PageBackButtonBottomPadding = 12.dp
++
++/**
++ * Background of a title bar that floats over [backdrop]: the rows scrolling under it are blurred
++ * and tinted with the page color, instead of being hidden by a solid fill.
++ */
++private fun Modifier.blurredBarBackground(backdrop: Backdrop, color: Color): Modifier =
++    drawBackdrop(
++        backdrop = backdrop,
++        shape = { RectangleShape },
++        effects = {
++            vibrancy()
++            blur(24.dp.toPx())
++        },
++        highlight = null,
++        shadow = null,
++        onDrawSurface = { drawRect(color.copy(alpha = 0.72f)) }
++    )
+ 
+ /** Material 3 trailing chevron of clickable rows. */
+ @Composable
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/incall/CallService.kt b/app/src/main/java/com/sosauce/cinnamon/features/incall/CallService.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/incall/CallService.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/incall/CallService.kt
+@@ -2,6 +2,8 @@
+ 
+ import android.annotation.SuppressLint
+ import android.content.Intent
++import android.app.Notification
++import android.content.pm.ServiceInfo
+ import android.os.Build
+ import android.os.OutcomeReceiver
+ import android.telecom.Call
+@@ -11,17 +13,22 @@
+ import android.telecom.InCallService
+ import android.telecom.TelecomManager
+ import androidx.annotation.RequiresApi
++import androidx.core.app.ServiceCompat
+ import com.sosauce.cinnamon.core.datastore.PreferencesKeys.INCOMING_CALL_FULLSCREEN
+ import com.sosauce.cinnamon.core.datastore.dataStore
+ import com.sosauce.cinnamon.core.utils.safeStartActivity
+ import com.sosauce.cinnamon.features.incall.presentation.CallActivity
++import com.sosauce.cinnamon.features.incall.recording.CallRecorder
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.cancel
+ import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.drop
+ import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.launch
+ import org.koin.android.ext.android.inject
+ import org.koin.core.component.KoinComponent
+@@ -34,6 +41,10 @@
+ 
+     private val inCallRepository by inject<InCallRepository>()
+     private val callNotificationManager by inject<CallNotificationManager>()
++    private val callRecorder by inject<CallRecorder>()
++
++    // last call notification, re-posted when the foreground service types change (recording)
++    private var foregroundNotification: Notification? = null
+     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+     private var notificationJob: Job? = null
+ 
+@@ -69,6 +80,15 @@
+                 if (state is InCallState.Active) postNotificationFor(state.primaryCall)
+             }
+         }
++        // While a call is recorded the service also needs the microphone type, otherwise Android
++        // cuts the microphone as soon as the call screen goes to the background
++        scope.launch {
++            callRecorder.state
++                .map { it.isRecording }
++                .distinctUntilChanged()
++                .drop(1)
++                .collect { promoteToForeground() }
++        }
+     }
+ 
+     override fun onDestroy() {
+@@ -109,6 +129,8 @@
+     }
+ 
+     private fun tearDown() {
++        callRecorder.stop()
++        foregroundNotification = null
+         notificationJob?.cancel()
+         notificationJob = null
+         notifiedKey = null
+@@ -165,12 +187,43 @@
+             }
+             ensureActive()
+             // Notification first, to ensure foreground priority on Android 10+ before launching the UI
+-            startForeground(CallNotificationManager.CALL_NOTIF_ID, notification)
++            foregroundNotification = notification
++            promoteToForeground()
+ 
+             if (launchUiFor == primary.id) {
+                 launchUiFor = null
+                 if (useFullScreen) launchCallActivity()
+             }
++        }
++    }
++
++    /**
++     * Starts / updates the foreground state with explicit types: phone call, plus microphone while
++     * a recording runs. The types are passed explicitly because the manifest now also lists
++     * `microphone`, and starting with a type whose permission (RECORD_AUDIO) isn't granted throws
++     * on Android 14+.
++     */
++    private fun promoteToForeground() {
++        val notification = foregroundNotification ?: return
++        val recording = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
++                callRecorder.state.value.isRecording &&
++                callRecorder.hasPermission()
++        val types = if (recording) {
++            PHONE_CALL_SERVICE_TYPE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
++        } else {
++            PHONE_CALL_SERVICE_TYPE
++        }
++        try {
++            ServiceCompat.startForeground(this, CallNotificationManager.CALL_NOTIF_ID, notification, types)
++        } catch (e: RuntimeException) {
++            // the microphone type can be refused (e.g. app in the background): keep the call itself
++            if (types == PHONE_CALL_SERVICE_TYPE) throw e
++            ServiceCompat.startForeground(
++                this,
++                CallNotificationManager.CALL_NOTIF_ID,
++                notification,
++                PHONE_CALL_SERVICE_TYPE
++            )
+         }
+     }
+ 
+@@ -265,6 +318,12 @@
+     }
+ 
+     private enum class NotificationType { INCOMING, OUTGOING, ONGOING }
++
++    private companion object {
++        // inlined constant (API 29), ServiceCompat ignores the types below Android 10
++        @SuppressLint("InlinedApi")
++        const val PHONE_CALL_SERVICE_TYPE = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
++    }
+ }
+ 
+ @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallActivity.kt b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallActivity.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallActivity.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallActivity.kt
+@@ -23,6 +23,7 @@
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.sosauce.cinnamon.core.datastore.rememberProximitySensorInCall
+ import com.sosauce.cinnamon.core.ui.CinnamonTheme
++import com.sosauce.cinnamon.core.ui.applyStoredThemeToWindow
+ import com.sosauce.cinnamon.core.ui.components.dialogs.SimPickerDialog
+ import com.sosauce.cinnamon.core.utils.APP_PACKAGE
+ import com.sosauce.cinnamon.core.utils.createDefaultDialerIntent
+@@ -36,6 +37,9 @@
+         super.onCreate(savedInstanceState)
+         setLockScreenFlags()
+         enableEdgeToEdge()
++        // the call screen used to open on the light window background (Theme.CuteConnect follows
++        // the system night mode) and with the default theme for a few frames
++        applyStoredThemeToWindow()
+ 
+         setContent {
+             val callViewModel = koinViewModel<CallingViewModel>()
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallScreen.kt b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallScreen.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallScreen.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallScreen.kt
+@@ -337,6 +337,18 @@
+         Spacer(Modifier.height(16.dp))
+         CallStatusPill(callUiState)
+         AnimatedVisibility(
++            visible = callUiState.isRecording,
++            enter = expandVertically() + fadeIn(),
++            exit = shrinkVertically() + fadeOut()
++        ) {
++            RecordingPill(
++                startedAt = callUiState.recordingStartedAt,
++                // the state is re-mapped every second (call timer), which moves this one too
++                now = System.currentTimeMillis(),
++                modifier = Modifier.padding(top = 12.dp)
++            )
++        }
++        AnimatedVisibility(
+             visible = callUiState.isHdAudio || callUiState.isWifiCall,
+             enter = expandVertically() + fadeIn(),
+             exit = shrinkVertically() + fadeOut()
+@@ -367,6 +379,40 @@
+     )
+ }
+ 
++/** "● Recording 00:42" under the call status while the call is recorded. */
++@Composable
++private fun RecordingPill(
++    startedAt: Long,
++    now: Long,
++    modifier: Modifier = Modifier
++) {
++    val colors = styleColors()
++    val elapsedSeconds = ((now - startedAt) / 1000).coerceAtLeast(0)
++    Surface(
++        shape = CircleShape,
++        color = colors.errorContainer,
++        contentColor = colors.onErrorContainer,
++        modifier = modifier
++    ) {
++        Row(
++            verticalAlignment = Alignment.CenterVertically,
++            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
++        ) {
++            Box(
++                Modifier
++                    .size(8.dp)
++                    .background(colors.error, CircleShape)
++            )
++            Spacer(Modifier.width(8.dp))
++            Text(
++                text = stringResource(R.string.call_recording) + " " +
++                        DateUtils.formatElapsedTime(elapsedSeconds),
++                style = MaterialTheme.typography.labelLargeEmphasized
++            )
++        }
++    }
++}
++
+ @Composable
+ private fun CallStatusPill(callUiState: CallingState) {
+     val colors = styleColors()
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallingViewModel.kt b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallingViewModel.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallingViewModel.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/CallingViewModel.kt
+@@ -13,9 +13,11 @@
+ import com.sosauce.cinnamon.features.contacts.data.local.contactSettings.ContactSettingsDao
+ import com.sosauce.cinnamon.features.incall.AudioRoute
+ import com.sosauce.cinnamon.features.incall.CallLauncher
++import com.sosauce.cinnamon.features.incall.CallState
+ import com.sosauce.cinnamon.features.incall.InCallRepository
+ import com.sosauce.cinnamon.features.incall.InCallState
+ import com.sosauce.cinnamon.features.incall.LaunchCallResult
++import com.sosauce.cinnamon.features.incall.recording.CallRecorder
+ import com.sosauce.cinnamon.features.phone.domain.CuteSimCard
+ import com.sosauce.cinnamon.features.phone.domain.SimChoice
+ import com.sosauce.cinnamon.features.phone.domain.SimPickerState
+@@ -42,7 +44,8 @@
+     private val inCallRepository: InCallRepository,
+     private val callLauncher: CallLauncher,
+     private val callingStateMapper: CallingStateMapper,
+-    private val contactSettingsDao: ContactSettingsDao
++    private val contactSettingsDao: ContactSettingsDao,
++    private val callRecorder: CallRecorder
+ ) : AndroidViewModel(application) {
+ 
+     // Poster of the contact that may be associated with the primary call's number
+@@ -61,8 +64,16 @@
+         }
+         .onStart { emit(null) }
+ 
+-    val state = combine(callingStateMapper.callingState, poster) { state, poster ->
+-        state.copy(poster = poster)
++    val state = combine(
++        callingStateMapper.callingState,
++        poster,
++        callRecorder.state
++    ) { state, poster, recording ->
++        state.copy(
++            poster = poster,
++            isRecording = recording.isRecording,
++            recordingStartedAt = recording.startedAtMillis
++        )
+     }.stateIn(
+         viewModelScope,
+         SharingStarted.WhileSubscribed(5000),
+@@ -115,6 +126,12 @@
+             is CallAction.HoldAndAnswer -> activeState?.ringingCall?.let { inCallRepository.answer(it.id) }
+             is CallAction.EndAndAnswer -> activeState?.ringingCall?.let { inCallRepository.endAndAnswer(it.id) }
+             is CallAction.SwapCalls -> inCallRepository.swap()
++            is CallAction.ToggleRecording -> {
++                val call = activeState?.primaryCall ?: return
++                // only a connected call can be recorded, the recording stops with the call
++                if (call.state != CallState.ACTIVE && !callRecorder.state.value.isRecording) return
++                callRecorder.toggle(callerName = call.contactName ?: call.number)
++            }
+         }
+     }
+ 
+@@ -148,7 +165,9 @@
+     val activeSim: CuteSimCard = CuteSimCard(),
+     val isHdAudio: Boolean = false,
+     val isWifiCall: Boolean = false,
+-    val otherCall: OtherCall? = null // second call (call waiting / on hold), null when there's only one call
++    val otherCall: OtherCall? = null, // second call (call waiting / on hold), null when there's only one call
++    val isRecording: Boolean = false,
++    val recordingStartedAt: Long = 0L // wall clock, see CallRecorder
+ 
+ )
+ 
+@@ -177,6 +196,9 @@
+     data object HoldAndAnswer : CallAction
+     data object EndAndAnswer : CallAction
+     data object SwapCalls : CallAction
++
++    /** Starts / stops recording the current call (RECORD_AUDIO is asked by the call screen). */
++    data object ToggleRecording : CallAction
+ }
+ 
+ sealed interface CallEvents {
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/components/CallBottomBar.kt b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/components/CallBottomBar.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/components/CallBottomBar.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/incall/presentation/components/CallBottomBar.kt
+@@ -4,6 +4,14 @@
+ import androidx.compose.material3.IconButtonDefaults
+ import com.sosauce.cinnamon.core.ui.miuix.FilledIconButton
+ import android.telecom.CallAudioState
++import android.Manifest
++import android.content.pm.PackageManager
++import android.widget.Toast
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.core.content.ContextCompat
+ import androidx.annotation.DrawableRes
+ import androidx.annotation.StringRes
+ import androidx.compose.animation.AnimatedContent
+@@ -61,12 +69,40 @@
+     callUiState: CallingState
+ ) {
+ 
+-    val interactionSources = List(4) { remember { MutableInteractionSource() } }
++    val interactionSources = List(5) { remember { MutableInteractionSource() } }
+     var paneContent by remember { mutableStateOf(DialerPaneContent.NOTHING) }
+ 
+     val isEnded = callUiState.callState == CallUiState.ENDED
+     val isHolding = callUiState.isHolding
+     val isMuted = callUiState.isMuted
++    val isRecording = callUiState.isRecording
++
++    val context = LocalContext.current
++    // the microphone permission is only asked the first time recording is used
++    val recordPermissionLauncher = rememberLauncherForActivityResult(
++        ActivityResultContracts.RequestPermission()
++    ) { granted ->
++        if (granted) {
++            onCallAction(CallAction.ToggleRecording)
++        } else {
++            Toast.makeText(
++                context,
++                context.getString(R.string.call_recording_permission),
++                Toast.LENGTH_SHORT
++            ).show()
++        }
++    }
++    val toggleRecording = {
++        val hasPermission = ContextCompat.checkSelfPermission(
++            context,
++            Manifest.permission.RECORD_AUDIO
++        ) == PackageManager.PERMISSION_GRANTED
++        if (isRecording || hasPermission) {
++            onCallAction(CallAction.ToggleRecording)
++        } else {
++            recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
++        }
++    }
+ 
+     val actions = listOf(
+         CallAction(
+@@ -112,6 +148,14 @@
+             isActive = paneContent == DialerPaneContent.DIALPAD,
+             icon = R.drawable.dialpad,
+             label = R.string.dialpad
++        ),
++        CallAction(
++            onClick = toggleRecording,
++            isActive = isRecording,
++            icon = R.drawable.record_call,
++            label = if (isRecording) R.string.call_recording else R.string.call_record,
++            // a call can only be recorded once it's connected (stopping is always possible)
++            enabled = isRecording || callUiState.callState == CallUiState.ONGOING
+         )
+ 
+     )
+@@ -186,7 +230,7 @@
+                         ) {
+                             FilledIconButton(
+                                 onClick = { action.onClick() },
+-                                enabled = !isEnded,
++                                enabled = !isEnded && action.enabled,
+                                 interactionSource = interactionSources[index],
+                                 colors = IconButtonDefaults.filledIconButtonColors(
+                                     containerColor = if (action.isActive) miuixColors.primary else miuixColors.secondaryContainer,
+@@ -207,7 +251,8 @@
+                                 text = stringResource(action.label),
+                                 style = MaterialTheme.typography.labelMedium,
+                                 color = miuixColors.onSurfaceVariantSummary,
+-                                maxLines = 1
++                                maxLines = 1,
++                                overflow = TextOverflow.Ellipsis
+                             )
+                         }
+                     }
+@@ -242,5 +287,6 @@
+     val onClick: () -> Unit,
+     val isActive: Boolean,
+     @DrawableRes val icon: Int,
+-    @StringRes val label: Int
++    @StringRes val label: Int,
++    val enabled: Boolean = true
+ )
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/incall/recording/CallRecorder.kt b/app/src/main/java/com/sosauce/cinnamon/features/incall/recording/CallRecorder.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/sosauce/cinnamon/features/incall/recording/CallRecorder.kt
+@@ -0,0 +1,311 @@
++package com.sosauce.cinnamon.features.incall.recording
++
++import android.Manifest
++import android.content.ContentValues
++import android.content.Context
++import android.content.pm.PackageManager
++import android.media.MediaRecorder
++import android.net.Uri
++import android.os.Build
++import android.os.Environment
++import android.os.ParcelFileDescriptor
++import android.provider.MediaStore
++import android.widget.Toast
++import androidx.core.content.ContextCompat
++import com.sosauce.cinnamon.R
++import com.sosauce.cinnamon.features.incall.InCallRepository
++import com.sosauce.cinnamon.features.incall.InCallState
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.distinctUntilChangedBy
++import kotlinx.coroutines.launch
++import java.io.File
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/**
++ * @param isRecording a recording is running
++ * @param startedAtMillis wall clock start, for the elapsed time shown by the call screen
++ */
++data class CallRecordingState(
++    val isRecording: Boolean = false,
++    val startedAtMillis: Long = 0L
++)
++
++/**
++ * Records the ongoing call into an .m4a file.
++ *
++ * **What Android allows.** Recording both sides of a cellular call needs the `VOICE_CALL` audio
++ * source, which Android (10+) only opens for apps holding the system-only
++ * `CAPTURE_AUDIO_OUTPUT` permission, even for the default dialer. So the recorder tries
++ * `VOICE_CALL` first (system / rooted installs, some ROMs) and falls back to the microphone. With
++ * the microphone, the other person is only heard when the call is on the speaker; on some devices
++ * Android silences the microphone completely during calls, which is detected (see [watchSilence])
++ * and reported to the user instead of silently producing an empty file.
++ *
++ * **Where files go.** Android 10+: `Recordings/Cinnamon` (Android 12+) or `Music/Cinnamon`
++ * through MediaStore, visible in file managers and players, no storage permission needed.
++ * Android 8–9: the app's own external folder (`Android/data/<package>/files/Music/Cinnamon`).
++ *
++ * The recording stops by itself when the call ends ([InCallState] leaves `Active`).
++ */
++class CallRecorder(
++    private val context: Context,
++    private val inCallRepository: InCallRepository,
++    private val scope: CoroutineScope
++) {
++
++    private val _state = MutableStateFlow(CallRecordingState())
++    val state: StateFlow<CallRecordingState> = _state.asStateFlow()
++
++    private var recorder: MediaRecorder? = null
++    private var output: RecordingOutput? = null
++    private var silenceJob: Job? = null
++
++    init {
++        scope.launch {
++            inCallRepository.inCallState
++                .distinctUntilChangedBy { it is InCallState.Active }
++                .collect { state ->
++                    if (state !is InCallState.Active && _state.value.isRecording) stop()
++                }
++        }
++    }
++
++    fun hasPermission(): Boolean = ContextCompat.checkSelfPermission(
++        context,
++        Manifest.permission.RECORD_AUDIO
++    ) == PackageManager.PERMISSION_GRANTED
++
++    fun toggle(callerName: String?) {
++        if (_state.value.isRecording) stop() else start(callerName)
++    }
++
++    /**
++     * @param callerName name or number of the other person, used in the file name
++     */
++    fun start(callerName: String?) {
++        if (_state.value.isRecording) return
++        if (!hasPermission()) {
++            toast(R.string.call_recording_permission)
++            return
++        }
++
++        val newOutput = try {
++            createOutput(callerName)
++        } catch (_: Exception) {
++            null
++        }
++        if (newOutput == null) {
++            toast(R.string.call_recording_failed)
++            return
++        }
++
++        val mediaRecorder = AUDIO_SOURCES.firstNotNullOfOrNull { source -> tryStart(source, newOutput) }
++        if (mediaRecorder == null) {
++            newOutput.discard(context)
++            toast(R.string.call_recording_failed)
++            return
++        }
++
++        recorder = mediaRecorder
++        output = newOutput
++        _state.value = CallRecordingState(
++            isRecording = true,
++            startedAtMillis = System.currentTimeMillis()
++        )
++        toast(R.string.call_recording_started)
++        // some ROMs "open" VOICE_CALL but feed silence, so every source is watched
++        watchSilence(mediaRecorder)
++    }
++
++    fun stop() {
++        silenceJob?.cancel()
++        silenceJob = null
++        val mediaRecorder = recorder ?: return
++        val finishedOutput = output
++        recorder = null
++        output = null
++        _state.value = CallRecordingState()
++
++        val stoppedCleanly = try {
++            mediaRecorder.stop()
++            true
++        } catch (_: RuntimeException) {
++            // stop() throws when nothing was captured, the file is unusable then
++            false
++        } finally {
++            mediaRecorder.release()
++        }
++
++        if (finishedOutput == null) return
++        if (stoppedCleanly) {
++            finishedOutput.publish(context)
++            toast(R.string.call_recording_saved, finishedOutput.displayLocation)
++        } else {
++            finishedOutput.discard(context)
++            toast(R.string.call_recording_failed)
++        }
++    }
++
++    private fun tryStart(source: Int, target: RecordingOutput): MediaRecorder? {
++        val mediaRecorder = newMediaRecorder()
++        return try {
++            mediaRecorder.setAudioSource(source)
++            mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
++            mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
++            mediaRecorder.setAudioChannels(1)
++            mediaRecorder.setAudioSamplingRate(44_100)
++            mediaRecorder.setAudioEncodingBitRate(96_000)
++            target.attachTo(mediaRecorder)
++            mediaRecorder.prepare()
++            mediaRecorder.start()
++            mediaRecorder
++        } catch (_: Exception) {
++            // VOICE_CALL without CAPTURE_AUDIO_OUTPUT fails here (setAudioSource / start)
++            mediaRecorder.release()
++            null
++        }
++    }
++
++    @Suppress("DEPRECATION")
++    private fun newMediaRecorder(): MediaRecorder =
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
++
++    /**
++     * When Android mutes the microphone for the duration of the call, the amplitude stays at 0:
++     * tell the user once instead of letting them find an empty file after the call.
++     */
++    private fun watchSilence(mediaRecorder: MediaRecorder) {
++        silenceJob?.cancel()
++        silenceJob = scope.launch {
++            // the first value of getMaxAmplitude() is always 0, read it once to reset it
++            runCatching { mediaRecorder.maxAmplitude }
++            var silentSamples = 0
++            repeat(SILENCE_SAMPLES) {
++                delay(SILENCE_SAMPLE_MILLIS)
++                if (recorder !== mediaRecorder) return@launch
++                val amplitude = runCatching { mediaRecorder.maxAmplitude }.getOrDefault(0)
++                if (amplitude == 0) silentSamples++ else return@launch
++            }
++            if (silentSamples == SILENCE_SAMPLES) toast(R.string.call_recording_silent, long = true)
++        }
++    }
++
++    private fun createOutput(callerName: String?): RecordingOutput {
++        val time = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
++        val who = callerName
++            ?.replace(INVALID_FILE_CHARS, "_")
++            ?.trim()
++            ?.take(40)
++            ?.takeIf { it.isNotBlank() }
++            ?: "call"
++        val fileName = "${who}_$time.m4a"
++
++        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++            val relativePath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++                "${Environment.DIRECTORY_RECORDINGS}/$FOLDER_NAME"
++            } else {
++                "${Environment.DIRECTORY_MUSIC}/$FOLDER_NAME"
++            }
++            val values = ContentValues().apply {
++                put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
++                put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
++                put(MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
++                put(MediaStore.Audio.Media.IS_PENDING, 1)
++            }
++            val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
++            val uri = requireNotNull(context.contentResolver.insert(collection, values))
++            val descriptor = context.contentResolver.openFileDescriptor(uri, "rw")
++            if (descriptor == null) {
++                context.contentResolver.delete(uri, null, null)
++                error("no file descriptor")
++            }
++            RecordingOutput.Media(uri, descriptor, "$relativePath/$fileName")
++        } else {
++            val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC), FOLDER_NAME)
++            folder.mkdirs()
++            val file = File(folder, fileName)
++            RecordingOutput.Legacy(file, file.absolutePath)
++        }
++    }
++
++    private fun toast(message: Int, vararg args: Any, long: Boolean = false) {
++        scope.launch(Dispatchers.Main) {
++            Toast.makeText(
++                context,
++                context.getString(message, *args),
++                if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
++            ).show()
++        }
++    }
++
++    private sealed interface RecordingOutput {
++        val displayLocation: String
++        fun attachTo(recorder: MediaRecorder)
++        fun publish(context: Context)
++        fun discard(context: Context)
++
++        /** MediaStore item, pending (hidden) until the recording is finished. */
++        class Media(
++            val uri: Uri,
++            val descriptor: ParcelFileDescriptor,
++            override val displayLocation: String
++        ) : RecordingOutput {
++            override fun attachTo(recorder: MediaRecorder) =
++                recorder.setOutputFile(descriptor.fileDescriptor)
++
++            override fun publish(context: Context) {
++                runCatching { descriptor.close() }
++                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++                    runCatching {
++                        context.contentResolver.update(
++                            uri,
++                            ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) },
++                            null,
++                            null
++                        )
++                    }
++                }
++            }
++
++            override fun discard(context: Context) {
++                runCatching { descriptor.close() }
++                runCatching { context.contentResolver.delete(uri, null, null) }
++            }
++        }
++
++        /** Android 8–9: plain file in the app's external folder. */
++        class Legacy(
++            val file: File,
++            override val displayLocation: String
++        ) : RecordingOutput {
++            override fun attachTo(recorder: MediaRecorder) = recorder.setOutputFile(file.absolutePath)
++            override fun publish(context: Context) = Unit
++            override fun discard(context: Context) {
++                runCatching { file.delete() }
++            }
++        }
++    }
++
++    private companion object {
++        const val FOLDER_NAME = "Cinnamon"
++
++        /** Both sides when allowed (system / root), then the microphone. */
++        val AUDIO_SOURCES = listOf(
++            MediaRecorder.AudioSource.VOICE_CALL,
++            MediaRecorder.AudioSource.MIC
++        )
++
++        const val SILENCE_SAMPLES = 4
++        const val SILENCE_SAMPLE_MILLIS = 1_000L
++
++        val INVALID_FILE_CHARS = Regex("[\\\\/:*?\"<>|\\s]+")
++    }
++}
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/components/topbars/ConversationSearchTopBar.kt b/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/components/topbars/ConversationSearchTopBar.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/components/topbars/ConversationSearchTopBar.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/components/topbars/ConversationSearchTopBar.kt
+@@ -4,11 +4,12 @@
+ 
+ import com.sosauce.cinnamon.core.ui.miuix.TextField
+ import androidx.compose.animation.AnimatedVisibility
+-import androidx.compose.animation.animateContentSize
++import androidx.compose.animation.expandHorizontally
+ import androidx.compose.animation.fadeIn
+ import androidx.compose.animation.fadeOut
+ import androidx.compose.animation.scaleIn
+ import androidx.compose.animation.scaleOut
++import androidx.compose.animation.shrinkHorizontally
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxWidth
+@@ -76,10 +77,14 @@
+             Spacer(Modifier.width(6.dp))
+             TextField(
+                 state = textFieldState,
++                // No animateContentSize here: the field is weighted, its slot is decided by the
++                // row. Animating its size made it lag behind the slot: when the match counter
++                // went away the right edge took a moment to come back and, meanwhile, the field
++                // overlapped the counter / arrows and the whole bar looked broken. The counter
++                // below now expands / shrinks horizontally, so the field follows it frame by frame.
+                 modifier = Modifier
+                     .weight(1f)
+-                    .focusRequester(focusRequester)
+-                    .animateContentSize(),
++                    .focusRequester(focusRequester),
+                 lineLimits = TextFieldLineLimits.SingleLine,
+                 shape = FloatingToolbarDefaults.ContainerShape,
+                 textStyle = MaterialTheme.typography.bodyLargeEmphasized,
+@@ -115,8 +120,8 @@
+             )
+             AnimatedVisibility(
+                 visible = search.query.isNotBlank(),
+-                enter = scaleIn() + fadeIn(),
+-                exit = scaleOut() + fadeOut()
++                enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
++                exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
+             ) {
+ 
+                 val style = MaterialTheme.typography.labelLargeEmphasized.copy(
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/forwarding/ForwardingScreen.kt b/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/forwarding/ForwardingScreen.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/forwarding/ForwardingScreen.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/messaging/presentation/conversation/forwarding/ForwardingScreen.kt
+@@ -26,10 +26,8 @@
+ import com.sosauce.cinnamon.core.utils.getThreadIdOrCreate
+ import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
+ import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.Conversation
+-import com.sosauce.cinnamon.core.ui.miuix.AnimatedFab
+ import com.sosauce.nekobites.animations.bouncySpec
+ import com.sosauce.cinnamon.core.ui.miuix.LoadingBox
+-import com.sosauce.cinnamon.core.ui.style.styleColors
+ @Composable
+ fun ForwardingScreen(
+     state: ForwardingState,
+@@ -47,11 +45,7 @@
+                     textFieldState = textFieldState,
+                     placeholder = R.string.type_name_number,
+                     navigationButton = {
+-                        AnimatedFab(
+-                            onClick = onNavigateBack,
+-                            icon = R.drawable.back,
+-                            containerColor = styleColors().surfaceContainerHigh
+-                        )
++                        CuteNavigationButtonSurface(onNavigateUp = onNavigateBack)
+                     }
+                 )
+             }
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/phone/presentation/logs/CallLogsScreen.kt b/app/src/main/java/com/sosauce/cinnamon/features/phone/presentation/logs/CallLogsScreen.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/features/phone/presentation/logs/CallLogsScreen.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/features/phone/presentation/logs/CallLogsScreen.kt
+@@ -88,6 +88,21 @@
+         }
+     }
+ 
++    // ids waiting for the user's confirmation before they're removed from the call log
++    var pendingDeletion by remember { mutableStateOf<List<Long>?>(null) }
++
++    pendingDeletion?.let { ids ->
++        DeleteCallLogsDialog(
++            count = ids.size,
++            onDismissRequest = { pendingDeletion = null },
++            onDelete = {
++                pendingDeletion = null
++                onHandleCallLogsActions(CallLogsAction.DeleteLogs(ids))
++                sweetSelectState.clearSelected()
++            }
++        )
++    }
++
+     pendingCall?.let { call ->
+         ConfirmCallDialog(
+             call = call,
+@@ -153,8 +168,8 @@
+                                     tint = styleError(),
+                                     onClick = {
+                                         val logs = sweetSelectState.selectedItems.map { it.id }
+-                                        onHandleCallLogsActions(CallLogsAction.DeleteLogs(logs))
+-                                        sweetSelectState.clearSelected()
++                                        // the selection is kept until the deletion is confirmed
++                                        if (logs.isNotEmpty()) pendingDeletion = logs
+                                     }
+                                 )
+                             )
+@@ -240,9 +255,7 @@
+                                         onCallLogsAction = onHandleCallLogsActions,
+                                         onNavigate = onNavigate,
+                                         onDeleteCallLog = {
+-                                            onHandleCallLogsActions(
+-                                                CallLogsAction.DeleteLogs(listOf(callLog.id))
+-                                            )
++                                            pendingDeletion = listOf(callLog.id)
+                                         },
+                                         onClick = {
+                                             if (sweetSelectState.isInSelectionMode) {
+diff --git a/app/src/main/java/com/sosauce/cinnamon/features/phone/presentation/logs/DeleteCallLogsDialog.kt b/app/src/main/java/com/sosauce/cinnamon/features/phone/presentation/logs/DeleteCallLogsDialog.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/sosauce/cinnamon/features/phone/presentation/logs/DeleteCallLogsDialog.kt
+@@ -0,0 +1,59 @@
++package com.sosauce.cinnamon.features.phone.presentation.logs
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.pluralStringResource
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import com.sosauce.cinnamon.R
++import com.sosauce.cinnamon.core.ui.glass.CinnamonGlassDialog
++import com.sosauce.cinnamon.core.ui.style.DialogButtonKind
++import com.sosauce.cinnamon.core.ui.style.StyledDialogButton
++
++/**
++ * Confirmation before removing [count] entries from the call log (menu of a row or selection
++ * bar). Same look as the conversation deletion dialog.
++ */
++@Composable
++fun DeleteCallLogsDialog(
++    count: Int,
++    onDismissRequest: () -> Unit,
++    onDelete: () -> Unit
++) {
++    val title = if (count == 1) {
++        stringResource(R.string.delete_call_log)
++    } else {
++        pluralStringResource(R.plurals.delete_call_logs, count, count)
++    }
++    val summary = if (count == 1) {
++        stringResource(R.string.delete_call_log_u_sure)
++    } else {
++        pluralStringResource(R.plurals.delete_call_logs_u_sure, count, count)
++    }
++
++    CinnamonGlassDialog(
++        onDismissRequest = onDismissRequest,
++        title = title,
++        summary = summary
++    ) { dismissThen ->
++        Row(
++            horizontalArrangement = Arrangement.spacedBy(12.dp),
++            modifier = Modifier.fillMaxWidth()
++        ) {
++            StyledDialogButton(
++                text = stringResource(R.string.cancel),
++                onClick = { dismissThen(onDismissRequest) },
++                modifier = Modifier.weight(1f)
++            )
++            StyledDialogButton(
++                text = stringResource(R.string.delete),
++                onClick = { dismissThen(onDelete) },
++                modifier = Modifier.weight(1f),
++                kind = DialogButtonKind.Destructive
++            )
++        }
++    }
++}
+diff --git a/app/src/main/java/com/sosauce/cinnamon/settings/components/BackupDialogComponents.kt b/app/src/main/java/com/sosauce/cinnamon/settings/components/BackupDialogComponents.kt
+--- a/app/src/main/java/com/sosauce/cinnamon/settings/components/BackupDialogComponents.kt
++++ b/app/src/main/java/com/sosauce/cinnamon/settings/components/BackupDialogComponents.kt
+@@ -32,6 +32,7 @@
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import com.sosauce.cinnamon.R
+@@ -171,7 +172,10 @@
+                 lineLimits = TextFieldLineLimits.SingleLine,
+                 inputTransformation = ValidFileNameTransformation,
+                 enabled = !isExporting,
+-                modifier = Modifier.fillMaxWidth()
++                // a little away from the title, the floating label sat right against it
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .padding(top = FileNameTopPadding)
+             )
+         }
+         item {
+@@ -275,7 +279,8 @@
+                 overflow = TextOverflow.Ellipsis,
+                 style = MaterialTheme.typography.bodySmallEmphasized.copy(
+                     color = styleColors().onSurfaceVariant
+-                )
++                ),
++                modifier = Modifier.padding(top = FileNameTopPadding)
+             )
+         }
+ 
+@@ -340,6 +345,9 @@
+     }
+ }
+ 
++/** Space between the dialog title and the file name (backup field / imported file). */
++private val FileNameTopPadding = 8.dp
++
+ /**
+  * Frame of the backup and import dialogs, can't be dismissed while [busy]
+  */
+@@ -375,7 +383,12 @@
+                 enabled = confirmEnabled,
+                 shapes = ButtonDefaults.shapes()
+             ) {
+-                Text(confirmText)
++                // "Start backup" wraps on two lines in the half-width dialog button: without
++                // the alignment the lines were start-aligned and looked off-center
++                Text(
++                    text = confirmText,
++                    textAlign = TextAlign.Center
++                )
+             }
+         },
+         dismissButton = {
+@@ -384,7 +397,10 @@
+                 enabled = !busy,
+                 shapes = ButtonDefaults.shapes()
+             ) {
+-                Text(stringResource(R.string.cancel))
++                Text(
++                    text = stringResource(R.string.cancel),
++                    textAlign = TextAlign.Center
++                )
+             }
+         }
+     )
+diff --git a/app/src/main/res/drawable/record_call.xml b/app/src/main/res/drawable/record_call.xml
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/res/drawable/record_call.xml
+@@ -0,0 +1,13 @@
++<!-- Record button of the call screen: a dot in a ring -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#e3e3e3"
++        android:pathData="M12,2A10,10 0,1 0,22 12A10,10 0,0 0,12 2ZM12,20A8,8 0,1 1,20 12A8,8 0,0 1,12 20Z" />
++    <path
++        android:fillColor="#e3e3e3"
++        android:pathData="M12,7A5,5 0,1 0,17 12A5,5 0,0 0,12 7Z" />
++</vector>
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -425,4 +425,24 @@
+     <string name="confirm_before_call">Confirmer avant d\'appeler</string>
+     <string name="confirm_before_call_desc">Demander une confirmation avant de lancer un appel, pour qu\'un appui accidentel ne puisse pas appeler seul</string>
+     <string name="blocked_number">Numéro bloqué</string>
++    <!-- Confirmation de suppression des appels -->
++    <plurals name="delete_call_logs">
++        <item quantity="one">Supprimer %d appel ?</item>
++        <item quantity="many">Supprimer %d appels ?</item>
++        <item quantity="other">Supprimer %d appels ?</item>
++    </plurals>
++    <plurals name="delete_call_logs_u_sure">
++        <item quantity="one">Voulez-vous vraiment supprimer %d appel du journal ? Cette action est irréversible !</item>
++        <item quantity="many">Voulez-vous vraiment supprimer %d appels du journal ? Cette action est irréversible !</item>
++        <item quantity="other">Voulez-vous vraiment supprimer %d appels du journal ? Cette action est irréversible !</item>
++    </plurals>
++
++    <!-- Enregistrement des appels -->
++    <string name="call_record">Enregistrer</string>
++    <string name="call_recording">Enregistrement</string>
++    <string name="call_recording_started">Enregistrement de l\'appel. Enregistrer un appel peut nécessiter l\'accord de tous les participants.</string>
++    <string name="call_recording_saved">Enregistrement sauvegardé : %1$s</string>
++    <string name="call_recording_failed">Impossible d\'enregistrer cet appel</string>
++    <string name="call_recording_permission">L\'accès au micro est nécessaire pour enregistrer les appels</string>
++    <string name="call_recording_silent">Aucun son n\'arrive dans l\'enregistrement : Android ne permet pas d\'enregistrer les appels sur cet appareil. Le haut-parleur peut aider.</string>
+ </resources>
+diff --git a/app/src/main/res/values-ru/strings.xml b/app/src/main/res/values-ru/strings.xml
+--- a/app/src/main/res/values-ru/strings.xml
++++ b/app/src/main/res/values-ru/strings.xml
+@@ -421,4 +421,26 @@
+     <string name="confirm_before_call">Подтверждать звонок</string>
+     <string name="confirm_before_call_desc">Спрашивать подтверждение перед совершением звонка, чтобы случайное нажатие не смогло дозвониться</string>
+     <string name="blocked_number">Заблокированный номер</string>
++    <!-- Подтверждение удаления вызовов -->
++    <plurals name="delete_call_logs">
++        <item quantity="one">Удалить %d вызов?</item>
++        <item quantity="few">Удалить %d вызова?</item>
++        <item quantity="many">Удалить %d вызовов?</item>
++        <item quantity="other">Удалить %d вызова?</item>
++    </plurals>
++    <plurals name="delete_call_logs_u_sure">
++        <item quantity="one">Вы уверены, что хотите удалить %d вызов из журнала? Это действие нельзя отменить!</item>
++        <item quantity="few">Вы уверены, что хотите удалить %d вызова из журнала? Это действие нельзя отменить!</item>
++        <item quantity="many">Вы уверены, что хотите удалить %d вызовов из журнала? Это действие нельзя отменить!</item>
++        <item quantity="other">Вы уверены, что хотите удалить %d вызова из журнала? Это действие нельзя отменить!</item>
++    </plurals>
++
++    <!-- Запись разговоров -->
++    <string name="call_record">Запись</string>
++    <string name="call_recording">Идёт запись</string>
++    <string name="call_recording_started">Разговор записывается. Для записи разговора может требоваться согласие всех его участников.</string>
++    <string name="call_recording_saved">Запись сохранена: %1$s</string>
++    <string name="call_recording_failed">Не удалось записать разговор</string>
++    <string name="call_recording_permission">Для записи разговоров нужен доступ к микрофону</string>
++    <string name="call_recording_silent">В запись не попадает звук: Android не разрешает записывать разговоры на этом устройстве. Может помочь громкая связь.</string>
+ </resources>
+diff --git a/app/src/main/res/values/colors.xml b/app/src/main/res/values/colors.xml
+--- a/app/src/main/res/values/colors.xml
++++ b/app/src/main/res/values/colors.xml
+@@ -4,4 +4,7 @@
+     <color name="backgroundDark">#FFF7F7F7</color>
+     <!-- Miuix primary blue -->
+     <color name="iconDark">#FF3482FF</color>
++    <!-- fixed splash backgrounds, independent of the system night mode -->
++    <color name="splashBackgroundLight">#FFF7F7F7</color>
++    <color name="splashBackgroundDark">#FF000000</color>
+ </resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -431,4 +431,22 @@
+     <string name="confirm_before_call">Confirm before calling</string>
+     <string name="confirm_before_call_desc">Ask for confirmation before placing a call, so a stray tap can\'t dial on its own</string>
+     <string name="blocked_number">Blocked number</string>
++    <!-- Call log deletion confirmation -->
++    <plurals name="delete_call_logs">
++        <item quantity="one">Delete %d call log ?</item>
++        <item quantity="other">Delete %d call logs ?</item>
++    </plurals>
++    <plurals name="delete_call_logs_u_sure">
++        <item quantity="one">Are you sure you want to delete %d call log ? This action cannot be undone !</item>
++        <item quantity="other">Are you sure you want to delete %d call logs ? This action cannot be undone !</item>
++    </plurals>
++
++    <!-- Call recording -->
++    <string name="call_record">Record</string>
++    <string name="call_recording">Recording</string>
++    <string name="call_recording_started">Recording the call. Recording a call may require the consent of everyone on it.</string>
++    <string name="call_recording_saved">Recording saved to %1$s</string>
++    <string name="call_recording_failed">Couldn\'t record this call</string>
++    <string name="call_recording_permission">Microphone access is needed to record calls</string>
++    <string name="call_recording_silent">No sound is reaching the recording: Android doesn\'t let this device record call audio. Putting the call on the speaker may help.</string>
+ </resources>
+diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
+--- a/app/src/main/res/values/themes.xml
++++ b/app/src/main/res/values/themes.xml
+@@ -12,4 +12,16 @@
+ 
+     </style>
+ 
++    <!--
++        Splash themes forced to the app theme (Android 13+, SplashScreen.setSplashScreenTheme):
++        with a dark app theme on a light system the splash used to be light, see ThemeBootstrap.kt
++    -->
++    <style name="Theme.CuteSplash.Dark">
++        <item name="windowSplashScreenBackground">@color/splashBackgroundDark</item>
++    </style>
++
++    <style name="Theme.CuteSplash.Light">
++        <item name="windowSplashScreenBackground">@color/splashBackgroundLight</item>
++    </style>
++
+ </resources>
+\ No newline at end of file

@@ -425,4 +425,24 @@
     <string name="confirm_before_call">Confirmer avant d\'appeler</string>
     <string name="confirm_before_call_desc">Demander une confirmation avant de lancer un appel, pour qu\'un appui accidentel ne puisse pas appeler seul</string>
     <string name="blocked_number">Numéro bloqué</string>
+    <!-- Confirmation de suppression des appels -->
+    <plurals name="delete_call_logs">
+        <item quantity="one">Supprimer %d appel ?</item>
+        <item quantity="many">Supprimer %d appels ?</item>
+        <item quantity="other">Supprimer %d appels ?</item>
+    </plurals>
+    <plurals name="delete_call_logs_u_sure">
+        <item quantity="one">Voulez-vous vraiment supprimer %d appel du journal ? Cette action est irréversible !</item>
+        <item quantity="many">Voulez-vous vraiment supprimer %d appels du journal ? Cette action est irréversible !</item>
+        <item quantity="other">Voulez-vous vraiment supprimer %d appels du journal ? Cette action est irréversible !</item>
+    </plurals>
+
+    <!-- Enregistrement des appels -->
+    <string name="call_record">Enregistrer</string>
+    <string name="call_recording">Enregistrement</string>
+    <string name="call_recording_started">Enregistrement de l\'appel. Enregistrer un appel peut nécessiter l\'accord de tous les participants.</string>
+    <string name="call_recording_saved">Enregistrement sauvegardé : %1$s</string>
+    <string name="call_recording_failed">Impossible d\'enregistrer cet appel</string>
+    <string name="call_recording_permission">L\'accès au micro est nécessaire pour enregistrer les appels</string>
+    <string name="call_recording_silent">Aucun son n\'arrive dans l\'enregistrement : Android ne permet pas d\'enregistrer les appels sur cet appareil. Le haut-parleur peut aider.</string>
 </resources>

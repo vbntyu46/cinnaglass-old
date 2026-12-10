@@ -140,7 +140,9 @@ private fun MiuixStyledButton(
 
     val styledContent: @Composable RowScope.() -> Unit = {
         ProvideMiuixContentColor(contentColor) {
-            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+            // centered: a label that wraps (long translations in half-width dialog buttons)
+            // keeps its lines in the middle of the button
+            ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center)) {
                 content()
             }
         }

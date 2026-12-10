@@ -4,16 +4,25 @@ package com.sosauce.cinnamon.core.ui.components.buttons
 
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sosauce.cinnamon.R
+import com.sosauce.cinnamon.core.ui.glass.GlassIcon
+import com.sosauce.cinnamon.core.ui.glass.liquid.LiquidIconButton
 import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
 import com.sosauce.cinnamon.core.ui.miuix.AnimatedFab
+import com.sosauce.cinnamon.core.ui.style.isMaterial
 import com.sosauce.cinnamon.core.ui.style.styleColors
+
+/** Size of the floating back button, also used by pages to keep their last row above it. */
+val CuteNavigationButtonSize: Dp = 56.dp
+
 @Composable
 fun CuteNavigationButton(
     modifier: Modifier = Modifier,
@@ -30,17 +39,38 @@ fun CuteNavigationButton(
 }
 
 /**
- * A [CuteNavigationButton] without any modifier pre-applied
+ * A [CuteNavigationButton] without any modifier pre-applied.
+ *
+ * ZeroUI: round liquid glass button (refracts the page it floats on, like the other glass bars).
+ * Material 3: tonal FAB, as before.
  */
 @Composable
 fun CuteNavigationButtonSurface(
     modifier: Modifier = Modifier,
     onNavigateUp: () -> Unit
 ) {
-    AnimatedFab(
-        modifier = modifier,
+    val description = stringResource(R.string.back)
+
+    if (isMaterial()) {
+        AnimatedFab(
+            modifier = modifier,
+            onClick = onNavigateUp,
+            icon = R.drawable.back,
+            containerColor = styleColors().surfaceContainerHigh,
+            contentDescription = description
+        )
+        return
+    }
+
+    LiquidIconButton(
         onClick = onNavigateUp,
-        icon = R.drawable.back,
-        containerColor = styleColors().surfaceContainerHigh
-    )
+        modifier = modifier,
+        size = CuteNavigationButtonSize
+    ) {
+        GlassIcon(
+            icon = R.drawable.back,
+            contentDescription = description,
+            modifier = Modifier.size(26.dp)
+        )
+    }
 }

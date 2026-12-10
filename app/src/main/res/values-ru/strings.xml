@@ -421,4 +421,26 @@
     <string name="confirm_before_call">Подтверждать звонок</string>
     <string name="confirm_before_call_desc">Спрашивать подтверждение перед совершением звонка, чтобы случайное нажатие не смогло дозвониться</string>
     <string name="blocked_number">Заблокированный номер</string>
+    <!-- Подтверждение удаления вызовов -->
+    <plurals name="delete_call_logs">
+        <item quantity="one">Удалить %d вызов?</item>
+        <item quantity="few">Удалить %d вызова?</item>
+        <item quantity="many">Удалить %d вызовов?</item>
+        <item quantity="other">Удалить %d вызова?</item>
+    </plurals>
+    <plurals name="delete_call_logs_u_sure">
+        <item quantity="one">Вы уверены, что хотите удалить %d вызов из журнала? Это действие нельзя отменить!</item>
+        <item quantity="few">Вы уверены, что хотите удалить %d вызова из журнала? Это действие нельзя отменить!</item>
+        <item quantity="many">Вы уверены, что хотите удалить %d вызовов из журнала? Это действие нельзя отменить!</item>
+        <item quantity="other">Вы уверены, что хотите удалить %d вызова из журнала? Это действие нельзя отменить!</item>
+    </plurals>
+
+    <!-- Запись разговоров -->
+    <string name="call_record">Запись</string>
+    <string name="call_recording">Идёт запись</string>
+    <string name="call_recording_started">Разговор записывается. Для записи разговора может требоваться согласие всех его участников.</string>
+    <string name="call_recording_saved">Запись сохранена: %1$s</string>
+    <string name="call_recording_failed">Не удалось записать разговор</string>
+    <string name="call_recording_permission">Для записи разговоров нужен доступ к микрофону</string>
+    <string name="call_recording_silent">В запись не попадает звук: Android не разрешает записывать разговоры на этом устройстве. Может помочь громкая связь.</string>
 </resources>

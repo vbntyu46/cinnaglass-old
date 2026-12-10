@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sosauce.cinnamon.R
@@ -171,7 +172,10 @@ fun <T> BackupDialog(
                 lineLimits = TextFieldLineLimits.SingleLine,
                 inputTransformation = ValidFileNameTransformation,
                 enabled = !isExporting,
-                modifier = Modifier.fillMaxWidth()
+                // a little away from the title, the floating label sat right against it
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = FileNameTopPadding)
             )
         }
         item {
@@ -275,7 +279,8 @@ fun <T, K : Any> ImportDialog(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmallEmphasized.copy(
                     color = styleColors().onSurfaceVariant
-                )
+                ),
+                modifier = Modifier.padding(top = FileNameTopPadding)
             )
         }
 
@@ -340,6 +345,9 @@ fun <T, K : Any> ImportDialog(
     }
 }
 
+/** Space between the dialog title and the file name (backup field / imported file). */
+private val FileNameTopPadding = 8.dp
+
 /**
  * Frame of the backup and import dialogs, can't be dismissed while [busy]
  */
@@ -375,7 +383,12 @@ private fun MigrationDialog(
                 enabled = confirmEnabled,
                 shapes = ButtonDefaults.shapes()
             ) {
-                Text(confirmText)
+                // "Start backup" wraps on two lines in the half-width dialog button: without
+                // the alignment the lines were start-aligned and looked off-center
+                Text(
+                    text = confirmText,
+                    textAlign = TextAlign.Center
+                )
             }
         },
         dismissButton = {
@@ -384,7 +397,10 @@ private fun MigrationDialog(
                 enabled = !busy,
                 shapes = ButtonDefaults.shapes()
             ) {
-                Text(stringResource(R.string.cancel))
+                Text(
+                    text = stringResource(R.string.cancel),
+                    textAlign = TextAlign.Center
+                )
             }
         }
     )

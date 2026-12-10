@@ -2,6 +2,8 @@ package com.sosauce.cinnamon.features.incall
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.app.Notification
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.OutcomeReceiver
 import android.telecom.Call
@@ -11,17 +13,22 @@ import android.telecom.CallEndpointException
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import androidx.annotation.RequiresApi
+import androidx.core.app.ServiceCompat
 import com.sosauce.cinnamon.core.datastore.PreferencesKeys.INCOMING_CALL_FULLSCREEN
 import com.sosauce.cinnamon.core.datastore.dataStore
 import com.sosauce.cinnamon.core.utils.safeStartActivity
 import com.sosauce.cinnamon.features.incall.presentation.CallActivity
+import com.sosauce.cinnamon.features.incall.recording.CallRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.core.component.KoinComponent
@@ -34,6 +41,10 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
 
     private val inCallRepository by inject<InCallRepository>()
     private val callNotificationManager by inject<CallNotificationManager>()
+    private val callRecorder by inject<CallRecorder>()
+
+    // last call notification, re-posted when the foreground service types change (recording)
+    private var foregroundNotification: Notification? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var notificationJob: Job? = null
 
@@ -68,6 +79,15 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
             inCallRepository.inCallState.collect { state ->
                 if (state is InCallState.Active) postNotificationFor(state.primaryCall)
             }
+        }
+        // While a call is recorded the service also needs the microphone type, otherwise Android
+        // cuts the microphone as soon as the call screen goes to the background
+        scope.launch {
+            callRecorder.state
+                .map { it.isRecording }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { promoteToForeground() }
         }
     }
 
@@ -109,6 +129,8 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
     }
 
     private fun tearDown() {
+        callRecorder.stop()
+        foregroundNotification = null
         notificationJob?.cancel()
         notificationJob = null
         notifiedKey = null
@@ -165,12 +187,43 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
             }
             ensureActive()
             // Notification first, to ensure foreground priority on Android 10+ before launching the UI
-            startForeground(CallNotificationManager.CALL_NOTIF_ID, notification)
+            foregroundNotification = notification
+            promoteToForeground()
 
             if (launchUiFor == primary.id) {
                 launchUiFor = null
                 if (useFullScreen) launchCallActivity()
             }
+        }
+    }
+
+    /**
+     * Starts / updates the foreground state with explicit types: phone call, plus microphone while
+     * a recording runs. The types are passed explicitly because the manifest now also lists
+     * `microphone`, and starting with a type whose permission (RECORD_AUDIO) isn't granted throws
+     * on Android 14+.
+     */
+    private fun promoteToForeground() {
+        val notification = foregroundNotification ?: return
+        val recording = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                callRecorder.state.value.isRecording &&
+                callRecorder.hasPermission()
+        val types = if (recording) {
+            PHONE_CALL_SERVICE_TYPE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            PHONE_CALL_SERVICE_TYPE
+        }
+        try {
+            ServiceCompat.startForeground(this, CallNotificationManager.CALL_NOTIF_ID, notification, types)
+        } catch (e: RuntimeException) {
+            // the microphone type can be refused (e.g. app in the background): keep the call itself
+            if (types == PHONE_CALL_SERVICE_TYPE) throw e
+            ServiceCompat.startForeground(
+                this,
+                CallNotificationManager.CALL_NOTIF_ID,
+                notification,
+                PHONE_CALL_SERVICE_TYPE
+            )
         }
     }
 
@@ -265,6 +318,12 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
     }
 
     private enum class NotificationType { INCOMING, OUTGOING, ONGOING }
+
+    private companion object {
+        // inlined constant (API 29), ServiceCompat ignores the types below Android 10
+        @SuppressLint("InlinedApi")
+        const val PHONE_CALL_SERVICE_TYPE = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+    }
 }
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)

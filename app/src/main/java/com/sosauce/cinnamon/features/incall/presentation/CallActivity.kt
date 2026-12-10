@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sosauce.cinnamon.core.datastore.rememberProximitySensorInCall
 import com.sosauce.cinnamon.core.ui.CinnamonTheme
+import com.sosauce.cinnamon.core.ui.applyStoredThemeToWindow
 import com.sosauce.cinnamon.core.ui.components.dialogs.SimPickerDialog
 import com.sosauce.cinnamon.core.utils.APP_PACKAGE
 import com.sosauce.cinnamon.core.utils.createDefaultDialerIntent
@@ -36,6 +37,9 @@ class CallActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setLockScreenFlags()
         enableEdgeToEdge()
+        // the call screen used to open on the light window background (Theme.CuteConnect follows
+        // the system night mode) and with the default theme for a few frames
+        applyStoredThemeToWindow()
 
         setContent {
             val callViewModel = koinViewModel<CallingViewModel>()

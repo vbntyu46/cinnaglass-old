@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -67,6 +68,9 @@ import kotlin.math.tanh
  * Null below Android 13 (no RuntimeShader): liquid components draw an opaque fallback.
  */
 val LocalLiquidBackdrop = compositionLocalOf<LayerBackdrop?> { null }
+
+/** Alpha of the icon / label of a disabled liquid button (the glass itself stays opaque). */
+private const val DisabledContentAlpha = 0.38f
 
 /** True on Android 13 and above. */
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
@@ -228,7 +232,6 @@ fun LiquidButton(
 
     Row(
         modifier
-            .alpha(if (enabled) 1f else 0.5f)
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { Capsule() },
@@ -275,6 +278,13 @@ fun LiquidButton(
             )
             .then(interactiveHighlight.modifier)
             .then(if (enabled) interactiveHighlight.gestureModifier else Modifier)
+            // Disabled = dimmed content, never a dimmed glass. An alpha below 1 on the whole
+            // button rendered it through an offscreen layer clipped to its bounding box: the
+            // shadow and the rim light of the round glass were cut along that box, which drew a
+            // see-through square around the dialpad backspace (disabled while the field is
+            // empty) and made the glass itself fade almost completely over the dialpad panel.
+            // This layer comes after drawBackdrop, so it only covers the icon / label.
+            .graphicsLayer { alpha = if (enabled) 1f else DisabledContentAlpha }
             .defaultMinSize(minHeight = minHeight)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
