@@ -1,0 +1,9 @@
+Changes in Cinnamon (Part 2)
+ZeroUI style bug: quick switching of tabs on the navigation panel causes a freeze. Moving from the contacts section to the dialer by holding the slider causes animation glitches (which need to be removed) and tab freezing, which can only be resolved by dragging the slider again.
+Fix: completely remove the call recording function from the source code.
+Fix: implement highlighting of the closest items to the screen edges in ZeroUI style pop-up lists, similar to the MIUI interface.
+Fix: make the "Back" arrow on the app password entry screen transparent ("glass"), and shape the numeric keys to match the elements of the "Dial" tab. Also make the confirmation button on contact addition screens and similar interfaces transparent ("glass").
+Fix: enhance the visual click effect for buttons, change dialog box colors to brighter ones, and add a depression effect in all pop-up dialogs, similar to the one used when selecting a SIM card.
+Bug: fix the animation when expanding lists in the "Contacts" and "Calls" tabs.
+Bug: in the "Default Applications" section, when the dark theme is activated, the text color does not change, making it unreadable.
+Bug: when enabling the dark theme and restarting the application, the splash screen does not adapt immediately and may cause a sudden flash. If this issue cannot be completely resolved, the splash screen should be completely removed.

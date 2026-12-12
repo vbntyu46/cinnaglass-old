@@ -16,7 +16,7 @@ androidComponents {
             variant.outputs.single { it.outputType == VariantOutputConfiguration.OutputType.SINGLE }
 
         @Suppress("UnstableApiUsage")
-        mainOutput.outputFileName = "Cinnamon_${mainOutput.versionName.get()}.apk"
+        mainOutput.outputFileName = "xCinnamon_${mainOutput.versionName.get()}.apk"
     }
 }
 
@@ -34,7 +34,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 14
-        versionName = "1.4.1"
+        versionName = "1.4.2"
 
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -47,7 +47,7 @@ android {
     signingConfigs {
         create("release") {
             val keystoreFile = System.getenv("KEYSTORE_FILE")
-            val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+            val keystorePassword = System.getenv("KEYSTORE_PASSWORE")
             val keyAlias = System.getenv("KEY_ALIAS")
             val keyPassword = System.getenv("KEY_PASSWORD")
             if (keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
