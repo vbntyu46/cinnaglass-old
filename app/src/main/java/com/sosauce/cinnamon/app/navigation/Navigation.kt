@@ -38,6 +38,7 @@ import com.sosauce.cinnamon.core.ui.ChatColor
 import com.sosauce.cinnamon.core.ui.components.dialogs.SimPickerDialog
 import com.sosauce.cinnamon.core.ui.navBackTransition
 import com.sosauce.cinnamon.core.ui.navForwardTransition
+import com.sosauce.cinnamon.core.ui.navTabTransition
 import com.sosauce.cinnamon.core.utils.BlockResult
 import com.sosauce.cinnamon.core.utils.LocalScreen
 import com.sosauce.cinnamon.core.utils.createDefaultDialerIntent
@@ -143,9 +144,27 @@ fun Nav(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()
                 ),
-                transitionSpec = { navForwardTransition() },
-                predictivePopTransitionSpec = { navBackTransition() },
-                popTransitionSpec = { navBackTransition() },
+                transitionSpec = {
+                    if (initialState.isMainTab() && targetState.isMainTab()) {
+                        navTabTransition()
+                    } else {
+                        navForwardTransition()
+                    }
+                },
+                predictivePopTransitionSpec = {
+                    if (initialState.isMainTab() && targetState.isMainTab()) {
+                        navTabTransition()
+                    } else {
+                        navBackTransition()
+                    }
+                },
+                popTransitionSpec = {
+                    if (initialState.isMainTab() && targetState.isMainTab()) {
+                        navTabTransition()
+                    } else {
+                        navBackTransition()
+                    }
+                },
                 entryProvider = entryProvider {
 
                     entry<Screen.Contacts> {

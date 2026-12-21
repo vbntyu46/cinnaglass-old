@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import com.sosauce.cinnamon.core.ui.miuix.FilledIconButton
 import com.sosauce.cinnamon.core.ui.miuix.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -50,6 +49,7 @@ import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.app.navigation.Screen
 import com.sosauce.cinnamon.core.ui.components.searchbars.SimpleSearchbar
 import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSurface
+import com.sosauce.cinnamon.core.ui.miuix.AnimatedFab
 import com.sosauce.cinnamon.core.ui.components.items.CuteListItem
 import com.sosauce.cinnamon.core.utils.LazyListKeys
 import com.sosauce.cinnamon.core.utils.beautifyNumber
@@ -109,25 +109,22 @@ fun SharedTransitionScope.StartConversation(
                     )
                 },
                 fab = {
+                    // No fade: an alpha layer is an offscreen buffer clipped to the button's
+                    // rectangular bounds, which cut the round glass shadow into a visible square
+                    // while the button slid in. The slide alone keeps the bounce.
                     AnimatedVisibility(
                         visible = state.isGroupChatMode,
-                        enter = slideInVertically(bouncySpec()) { it } + fadeIn(),
-                        exit = slideOutVertically(bouncySpec()) { it } + fadeOut()
+                        enter = slideInVertically(bouncySpec()) { it },
+                        exit = slideOutVertically(bouncySpec()) { it }
                     ) {
-                        FilledIconButton(
+                        AnimatedFab(
                             onClick = {
                                 val threadId = state.selectedNumbers.getThreadIdOrCreate(context)
                                 onNavigate(Screen.ConversationDetails(threadId))
                             },
-                            shape = CircleShape,
-                            modifier = Modifier.size(56.dp),
+                            icon = R.drawable.check,
                             enabled = state.selectedNumbers.size > 1
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.check),
-                                contentDescription = null
-                            )
-                        }
+                        )
                     }
                 }
             )

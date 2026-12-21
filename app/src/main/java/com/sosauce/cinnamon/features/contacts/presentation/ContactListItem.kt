@@ -28,7 +28,13 @@ fun SharedTransitionScope.ContactListItem(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    showNumber: Boolean = false
+    showNumber: Boolean = false,
+    /**
+     * Shared element key of the name. Screens that display the same contact in a different
+     * context (the dialer) pass their own prefix, otherwise the name flies across the screen
+     * when switching tabs.
+     */
+    sharedNameKey: String = SharedTransitionKeys.CONTACT_NAME
 ) {
 
 
@@ -62,7 +68,7 @@ fun SharedTransitionScope.ContactListItem(
             maxLines = 1,
             modifier = Modifier
                 .sharedBounds(
-                    sharedContentState = rememberSharedContentState(SharedTransitionKeys.CONTACT_NAME + contact.id),
+                    sharedContentState = rememberSharedContentState(sharedNameKey + contact.id),
                     animatedVisibilityScope = LocalNavAnimatedContentScope.current
                 )
                 .basicMarquee()

@@ -59,13 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.sosauce.cinnamon.R
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.RectangleShape
-import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop as pageLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberPageLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.vibrancy
 import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSize
 import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSurface
 import com.sosauce.cinnamon.core.ui.glass.liquid.LocalLiquidBackdrop
@@ -77,8 +72,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -138,13 +133,12 @@ fun MiuixPage(
         Scaffold(
             containerColor = background,
             topBar = {
-                TopAppBar(
+                // Same gradient band ("shadow") as the main tabs: rows fade out under it
+                // instead of meeting a hard blurred edge when the title collapses.
+                GlassTopAppBar(
                     title = title,
                     scrollBehavior = scrollBehavior,
-                    color = if (pageBackdrop != null) Color.Transparent else background,
-                    modifier = if (pageBackdrop != null) {
-                        Modifier.blurredBarBackground(pageBackdrop, background)
-                    } else Modifier,
+                    titleBlurRadius = 0.dp,
                     actions = actions
                 )
             }
@@ -244,23 +238,6 @@ private fun BoxScope.PageBackButton(onNavigateUp: () -> Unit) {
 }
 
 private val PageBackButtonBottomPadding = 12.dp
-
-/**
- * Background of a title bar that floats over [backdrop]: the rows scrolling under it are blurred
- * and tinted with the page color, instead of being hidden by a solid fill.
- */
-private fun Modifier.blurredBarBackground(backdrop: Backdrop, color: Color): Modifier =
-    drawBackdrop(
-        backdrop = backdrop,
-        shape = { RectangleShape },
-        effects = {
-            vibrancy()
-            blur(24.dp.toPx())
-        },
-        highlight = null,
-        shadow = null,
-        onDrawSurface = { drawRect(color.copy(alpha = 0.72f)) }
-    )
 
 /** Material 3 trailing chevron of clickable rows. */
 @Composable

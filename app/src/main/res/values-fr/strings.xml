@@ -438,11 +438,4 @@
     </plurals>
 
     <!-- Enregistrement des appels -->
-    <string name="call_record">Enregistrer</string>
-    <string name="call_recording">Enregistrement</string>
-    <string name="call_recording_started">Enregistrement de l\'appel. Enregistrer un appel peut nécessiter l\'accord de tous les participants.</string>
-    <string name="call_recording_saved">Enregistrement sauvegardé : %1$s</string>
-    <string name="call_recording_failed">Impossible d\'enregistrer cet appel</string>
-    <string name="call_recording_permission">L\'accès au micro est nécessaire pour enregistrer les appels</string>
-    <string name="call_recording_silent">Aucun son n\'arrive dans l\'enregistrement : Android ne permet pas d\'enregistrer les appels sur cet appareil. Le haut-parleur peut aider.</string>
 </resources>

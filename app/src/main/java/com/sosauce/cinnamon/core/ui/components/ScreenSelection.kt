@@ -21,10 +21,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -162,9 +160,6 @@ fun MainTabsNavigationBar(
         return
     }
 
-    // the indicator moves first (tap or drag), the navigation follows from onTabSelected
-    var visualIndex by remember(selectedIndex) { mutableIntStateOf(selectedIndex) }
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -174,7 +169,7 @@ fun MainTabsNavigationBar(
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         LiquidBottomTabs(
-            selectedTabIndex = { visualIndex },
+            selectedTabIndex = { selectedIndex },
             onTabSelected = navigateTo,
             backdrop = backdrop,
             tabsCount = mainTabs.size,
@@ -182,7 +177,7 @@ fun MainTabsNavigationBar(
             modifier = Modifier.weight(1f)
         ) {
             mainTabs.forEachIndexed { index, tab ->
-                LiquidBottomTab(onClick = { visualIndex = index }) {
+                LiquidBottomTab(onClick = { navigateTo(index) }) {
                     MainTabContent(tab = tab, selected = index == selectedIndex)
                 }
             }

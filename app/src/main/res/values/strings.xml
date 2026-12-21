@@ -441,12 +441,4 @@
         <item quantity="other">Are you sure you want to delete %d call logs ? This action cannot be undone !</item>
     </plurals>
 
-    <!-- Call recording -->
-    <string name="call_record">Record</string>
-    <string name="call_recording">Recording</string>
-    <string name="call_recording_started">Recording the call. Recording a call may require the consent of everyone on it.</string>
-    <string name="call_recording_saved">Recording saved to %1$s</string>
-    <string name="call_recording_failed">Couldn\'t record this call</string>
-    <string name="call_recording_permission">Microphone access is needed to record calls</string>
-    <string name="call_recording_silent">No sound is reaching the recording: Android doesn\'t let this device record call audio. Putting the call on the speaker may help.</string>
 </resources>

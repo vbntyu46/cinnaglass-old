@@ -46,6 +46,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import com.sosauce.cinnamon.core.ui.glass.GlassIcon
+import com.sosauce.cinnamon.core.ui.glass.GlassPressableCard
+import com.sosauce.cinnamon.core.ui.glass.liquid.LiquidIconButton
+import com.sosauce.cinnamon.core.ui.glass.liquid.LocalLiquidBackdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -649,19 +653,49 @@ fun AnimatedFab(
         }
         return
     }
-    MiuixFloatingActionButton(
-        onClick = { if (enabled) onClick() },
-        modifier = modifier,
-        containerColor = if (enabled) containerColor else MiuixTheme.colorScheme.disabledPrimaryButton,
-        minWidth = 56.dp,
-        minHeight = 56.dp
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = contentDescription,
-            tint = contentColor,
-            modifier = Modifier.size(26.dp)
-        )
+    // Same glass as the back button on the contact editor: refracting when the page records a
+    // backdrop, the plain translucent glass otherwise.
+    if (LocalLiquidBackdrop.current != null) {
+        LiquidIconButton(
+            onClick = { if (enabled) onClick() },
+            modifier = modifier,
+            size = 56.dp,
+            enabled = enabled
+        ) {
+            GlassIcon(
+                icon = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) {
+                    MiuixTheme.colorScheme.onBackground
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceContainerVariant
+                },
+                modifier = Modifier.size(26.dp)
+            )
+        }
+    } else {
+        GlassPressableCard(
+            onClick = { if (enabled) onClick() },
+            enabled = enabled,
+            modifier = modifier.size(56.dp),
+            cornerRadius = 28.dp
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                GlassIcon(
+                    icon = icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) {
+                        MiuixTheme.colorScheme.onBackground
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceContainerVariant
+                    },
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
     }
 }
 

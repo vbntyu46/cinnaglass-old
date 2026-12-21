@@ -5,9 +5,6 @@
  */
 package com.sosauce.cinnamon.core.ui.glass.liquid
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,9 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,12 +58,8 @@ import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.sosauce.cinnamon.core.ui.glass.isGlassDark
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 internal val LocalLiquidBottomTabScale = staticCompositionLocalOf { { 1f } }
 
@@ -101,20 +92,11 @@ fun LiquidBottomTabs(
         val tabWidth = with(density) {
             (constraints.maxWidth.toFloat() - 8.dp.toPx()) / tabsCount
         }
-        val offsetAnimation = remember { Animatable(0f) }
-        val panelOffset by remember(density) {
-            derivedStateOf {
-                val fraction = (offsetAnimation.value / constraints.maxWidth).coerceIn(-1f, 1f)
-                with(density) {
-                    4.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
-                }
-            }
-        }
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
-        var currentIndex by remember(selectedTabIndex) { mutableIntStateOf(selectedTabIndex()) }
+        val currentSelectedIndex by rememberUpdatedState(selectedTabIndex)
 
         val dampedDragAnimation = remember(animationScope, tabsCount) {
             DampedDragAnimation(
@@ -127,10 +109,9 @@ fun LiquidBottomTabs(
                 onDragStarted = {},
                 onDragStopped = {
                     val targetIndex = targetValue.roundToInt().coerceIn(0, tabsCount - 1)
-                    currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
-                    animationScope.launch {
-                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                    if (targetIndex != currentSelectedIndex()) {
+                        currentOnTabSelected(targetIndex)
                     }
                 },
                 onDrag = { _, dragAmount ->
@@ -138,20 +119,14 @@ fun LiquidBottomTabs(
                         (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
                             .coerceIn(0f, (tabsCount - 1).toFloat())
                     )
-                    animationScope.launch {
-                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
-                    }
                 }
             )
         }
 
-        LaunchedEffect(selectedTabIndex) {
-            snapshotFlow { selectedTabIndex() }.collectLatest { currentIndex = it }
-        }
+        // One-way sync: the screen owns the selection, the indicator only follows it.
         LaunchedEffect(dampedDragAnimation) {
-            snapshotFlow { currentIndex }.drop(1).collectLatest { index ->
+            snapshotFlow { selectedTabIndex() }.collectLatest { index ->
                 dampedDragAnimation.animateToValue(index.toFloat())
-                currentOnTabSelected(index)
             }
         }
 
@@ -161,8 +136,8 @@ fun LiquidBottomTabs(
                 shape = Capsule(),
                 position = { size, _ ->
                     Offset(
-                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
+                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth
+                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth,
                         size.height / 2f
                     )
                 }
@@ -172,7 +147,6 @@ fun LiquidBottomTabs(
         // 1) glass capsule with the inactive tabs
         Row(
             Modifier
-                .graphicsLayer { translationX = panelOffset }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
@@ -214,7 +188,6 @@ fun LiquidBottomTabs(
                     .clearAndSetSemantics {}
                     .alpha(0f)
                     .layerBackdrop(tabsBackdrop)
-                    .graphicsLayer { translationX = panelOffset }
                     .drawBackdrop(
                         backdrop = backdrop,
                         shape = { Capsule() },
@@ -255,8 +228,8 @@ fun LiquidBottomTabs(
                 .padding(horizontal = 4.dp)
                 .graphicsLayer {
                     translationX =
-                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                        if (isLtr) dampedDragAnimation.value * tabWidth
+                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth
                 }
                 .then(interactiveHighlight.gestureModifier)
                 .then(dampedDragAnimation.modifier)

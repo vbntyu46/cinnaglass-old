@@ -5,23 +5,4 @@
         <item name="android:windowBackground">@color/backgroundDark</item>
     </style>
 
-    <style name="Theme.CuteSplash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/backgroundDark</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/icon_splash</item>
-        <item name="postSplashScreenTheme">@style/Theme.CuteConnect</item>
-
-    </style>
-
-    <!--
-        Splash themes forced to the app theme (Android 13+, SplashScreen.setSplashScreenTheme):
-        with a dark app theme on a light system the splash used to be light, see ThemeBootstrap.kt
-    -->
-    <style name="Theme.CuteSplash.Dark">
-        <item name="windowSplashScreenBackground">@color/splashBackgroundDark</item>
-    </style>
-
-    <style name="Theme.CuteSplash.Light">
-        <item name="windowSplashScreenBackground">@color/splashBackgroundLight</item>
-    </style>
-
 </resources>

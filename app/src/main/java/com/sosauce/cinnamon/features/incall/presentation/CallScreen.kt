@@ -337,18 +337,6 @@ private fun CallerInfo(
         Spacer(Modifier.height(16.dp))
         CallStatusPill(callUiState)
         AnimatedVisibility(
-            visible = callUiState.isRecording,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            RecordingPill(
-                startedAt = callUiState.recordingStartedAt,
-                // the state is re-mapped every second (call timer), which moves this one too
-                now = System.currentTimeMillis(),
-                modifier = Modifier.padding(top = 12.dp)
-            )
-        }
-        AnimatedVisibility(
             visible = callUiState.isHdAudio || callUiState.isWifiCall,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
@@ -377,40 +365,6 @@ private fun Avatar(
         contactPfp = photo,
         modifier = modifier
     )
-}
-
-/** "● Recording 00:42" under the call status while the call is recorded. */
-@Composable
-private fun RecordingPill(
-    startedAt: Long,
-    now: Long,
-    modifier: Modifier = Modifier
-) {
-    val colors = styleColors()
-    val elapsedSeconds = ((now - startedAt) / 1000).coerceAtLeast(0)
-    Surface(
-        shape = CircleShape,
-        color = colors.errorContainer,
-        contentColor = colors.onErrorContainer,
-        modifier = modifier
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-        ) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .background(colors.error, CircleShape)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.call_recording) + " " +
-                        DateUtils.formatElapsedTime(elapsedSeconds),
-                style = MaterialTheme.typography.labelLargeEmphasized
-            )
-        }
-    }
 }
 
 @Composable

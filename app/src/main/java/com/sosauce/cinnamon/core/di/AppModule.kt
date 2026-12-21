@@ -19,7 +19,6 @@ import com.sosauce.cinnamon.features.contacts.data.backup.ContactsBackupReposito
 import com.sosauce.cinnamon.features.incall.CallLauncher
 import com.sosauce.cinnamon.features.incall.InCallRepository
 import com.sosauce.cinnamon.features.incall.presentation.CallingStateMapper
-import com.sosauce.cinnamon.features.incall.recording.CallRecorder
 import com.sosauce.cinnamon.features.contacts.data.backup.ContactsImportRepository
 import com.sosauce.cinnamon.features.contacts.data.local.contactSettings.ContactSettingsDao
 import com.sosauce.cinnamon.features.contacts.data.local.contactSettings.ContactSettingsDatabase
@@ -127,7 +126,6 @@ val appModule = module {
     singleOf(::InCallRepository)
     singleOf(::CallLauncher)
     singleOf(::CallingStateMapper)
-    singleOf(::CallRecorder)
     singleOf(::MessageNotificationManager)
     singleOf(::CallNotificationManager)
     singleOf(::CuteTelephonyManager)

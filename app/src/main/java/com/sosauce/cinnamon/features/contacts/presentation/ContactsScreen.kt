@@ -3,6 +3,9 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
@@ -179,7 +183,11 @@ fun SharedTransitionScope.ContactsScreen(
                         favoriteContactItem = { contact ->
                             val isSelected by sweetSelectState.isSelectedAsState(contact)
                             FavoriteContact(
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItem(
+            fadeInSpec = tween(160),
+            placementSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow),
+            fadeOutSpec = tween(160)
+        ),
                                 contact = contact,
                                 isSelected = isSelected,
                                 onClick = { onContactClick(contact) },
@@ -190,7 +198,11 @@ fun SharedTransitionScope.ContactsScreen(
                     ) { contact ->
                         val isSelected by sweetSelectState.isSelectedAsState(contact)
                         ContactListItem(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(
+            fadeInSpec = tween(160),
+            placementSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow),
+            fadeOutSpec = tween(160)
+        ),
                             contact = contact,
                             isSelected = isSelected,
                             onClick = { onContactClick(contact) },
@@ -218,7 +230,6 @@ fun LazyListScope.contactsList(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateItem()
             ) {
                 items(
                     items = favorites,
@@ -244,7 +255,6 @@ fun LazyListScope.contactsList(
                     ),
                     modifier = Modifier
                         .padding(horizontal = 20.dp, vertical = 10.dp)
-                        .animateItem()
                 )
             }
 
@@ -255,9 +265,7 @@ fun LazyListScope.contactsList(
 
     if (favorites.isEmpty() && contacts.itemCount == 0 && contacts.loadState.refresh is LoadState.NotLoading) {
         item(LazyListKeys.EMPTY_STATE) {
-            Box(
-                modifier = Modifier.animateItem()
-            ) {
+            Box {
                 emptyState()
             }
         }

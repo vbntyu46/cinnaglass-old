@@ -4,14 +4,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.IconButtonDefaults
 import com.sosauce.cinnamon.core.ui.miuix.FilledIconButton
 import android.telecom.CallAudioState
-import android.Manifest
-import android.content.pm.PackageManager
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.core.content.ContextCompat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -69,40 +62,12 @@ fun CallBottomBar(
     callUiState: CallingState
 ) {
 
-    val interactionSources = List(5) { remember { MutableInteractionSource() } }
+    val interactionSources = List(4) { remember { MutableInteractionSource() } }
     var paneContent by remember { mutableStateOf(DialerPaneContent.NOTHING) }
 
     val isEnded = callUiState.callState == CallUiState.ENDED
     val isHolding = callUiState.isHolding
     val isMuted = callUiState.isMuted
-    val isRecording = callUiState.isRecording
-
-    val context = LocalContext.current
-    // the microphone permission is only asked the first time recording is used
-    val recordPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            onCallAction(CallAction.ToggleRecording)
-        } else {
-            Toast.makeText(
-                context,
-                context.getString(R.string.call_recording_permission),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-    val toggleRecording = {
-        val hasPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (isRecording || hasPermission) {
-            onCallAction(CallAction.ToggleRecording)
-        } else {
-            recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
 
     val actions = listOf(
         CallAction(
@@ -148,14 +113,6 @@ fun CallBottomBar(
             isActive = paneContent == DialerPaneContent.DIALPAD,
             icon = R.drawable.dialpad,
             label = R.string.dialpad
-        ),
-        CallAction(
-            onClick = toggleRecording,
-            isActive = isRecording,
-            icon = R.drawable.record_call,
-            label = if (isRecording) R.string.call_recording else R.string.call_record,
-            // a call can only be recorded once it's connected (stopping is always possible)
-            enabled = isRecording || callUiState.callState == CallUiState.ONGOING
         )
 
     )

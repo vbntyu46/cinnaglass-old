@@ -62,6 +62,7 @@ import com.sosauce.cinnamon.core.ui.glass.liquid.liquidSurfaceTint
 import com.sosauce.cinnamon.core.ui.style.isMaterial
 import com.sosauce.cinnamon.core.ui.style.styleColors
 import com.sosauce.cinnamon.core.utils.backspace
+import com.sosauce.cinnamon.core.utils.SharedTransitionKeys
 import com.sosauce.cinnamon.features.contacts.domain.CuteContact
 import com.sosauce.cinnamon.features.contacts.presentation.ContactListItem
 import com.sosauce.cinnamon.features.contacts.presentation.ContactsListItem
@@ -179,7 +180,6 @@ fun SharedTransitionScope.DialerScreen(
                         } else {
                             val number = textFieldState.text.toString()
                             CuteListItem(
-                                modifier = Modifier.animateItem(),
                                 backgroundColor = styleColors().surfaceContainer,
                                 onClick = {
                                     onNavigate(
@@ -214,7 +214,6 @@ fun SharedTransitionScope.DialerScreen(
                     },
                     favoriteContactItem = { contact ->
                         FavoriteContact(
-                            modifier = Modifier.animateItem(),
                             contact = contact,
                             isSelected = false,
                             onClick = { onContactClick(contact) },
@@ -224,11 +223,12 @@ fun SharedTransitionScope.DialerScreen(
                     }
                 ) { contact ->
                     ContactListItem(
-                        modifier = Modifier.animateItem(),
                         contact = contact,
                         isSelected = false,
                         onClick = { onContactClick(contact) },
-                        showNumber = true
+                        showNumber = true,
+                        // the dialer is a separate tab: do not morph names with the contacts tab
+                        sharedNameKey = "DIALER_" + SharedTransitionKeys.CONTACT_NAME
                     )
                 }
             }

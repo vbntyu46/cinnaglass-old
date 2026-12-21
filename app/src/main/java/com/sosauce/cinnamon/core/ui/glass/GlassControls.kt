@@ -14,7 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import com.sosauce.cinnamon.core.ui.style.MainTopBarScrollBehavior
 import com.sosauce.cinnamon.core.ui.style.isMaterial
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,10 +68,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.app.navigation.Screen
+import com.sosauce.cinnamon.core.ui.miuix.MiuixDropdownPopup
+import com.sosauce.cinnamon.core.ui.miuix.MiuixMenuItem
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import androidx.compose.foundation.layout.height
@@ -77,11 +83,13 @@ import com.sosauce.cinnamon.core.ui.glass.liquid.LiquidCapsule
 import com.sosauce.cinnamon.core.ui.glass.liquid.LiquidIconButton
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopup
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------------------------
 // Menus
@@ -143,17 +151,109 @@ fun GlassMenuButton(
             // the popup lives above the page recording: opaque miuix surface (no self-sampling)
             backdrop = null
         ) {
-            items.forEach { item ->
-                GlassPopupItem(
+            items.forEachIndexed { index, item ->
+                GlassPopupRow(
                     text = item.text,
                     icon = item.icon?.let { ImageVector.vectorResource(it) },
                     summary = item.summary,
                     selected = item.selected,
                     enabled = item.enabled,
+                    shape = popupItemShape(index, items.size),
                     onClick = {
                         item.onClick()
                         if (item.dismissOnClick) expanded = false
                     }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Rounded press highlight of a popup row. The rows closest to the popup edges get the outer
+ * corner radius of the popup itself, the ones in the middle stay tighter: that is the MIUI menu
+ * look, where the highlight melts into the panel's rounding at its ends.
+ */
+private fun popupItemShape(index: Int, count: Int): Shape {
+    val outer = 20.dp
+    val inner = 12.dp
+    val first = index == 0
+    val last = index == count - 1
+    return RoundedCornerShape(
+        topStart = if (first) outer else inner,
+        topEnd = if (first) outer else inner,
+        bottomStart = if (last) outer else inner,
+        bottomEnd = if (last) outer else inner
+    )
+}
+
+/** Menu row of a [GlassPopup] with the same sinking press as the SIM picker rows. */
+@Composable
+private fun GlassPopupRow(
+    text: String,
+    onClick: () -> Unit,
+    shape: Shape,
+    icon: ImageVector? = null,
+    summary: String? = null,
+    selected: Boolean = false,
+    enabled: Boolean = true
+) {
+    val colors = MiuixTheme.colorScheme
+    val contentColor = when {
+        !enabled -> colors.onSurfaceContainerVariant.copy(alpha = 0.4f)
+        selected -> colors.primary
+        else -> colors.onSurfaceContainer
+    }
+    GlassPressableCard(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        shape = shape
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = text,
+                    color = contentColor,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (summary != null) {
+                    Text(
+                        text = summary,
+                        color = colors.onSurfaceContainerVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (selected) {
+                Icon(
+                    painter = painterResource(R.drawable.check),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .size(18.dp)
                 )
             }
         }
@@ -255,12 +355,37 @@ fun GlassSortingMenu(
         )
         addAll(options)
     }
-    GlassMenuButton(
-        icon = if (isSortedAscending) R.drawable.up else R.drawable.down,
-        contentDescription = stringResource(R.string.sort),
-        items = items,
-        modifier = modifier
-    )
+    var expanded by remember { mutableStateOf(false) }
+    // The menu hangs from the button itself (WindowListPopup), instead of the glass popup that
+    // morphed out of the anchor's top-right corner with a jagged, blur-heavy animation.
+    Box(modifier = modifier) {
+        LiquidIconButton(onClick = { expanded = !expanded }) {
+            GlassIcon(
+                icon = if (isSortedAscending) R.drawable.up else R.drawable.down,
+                contentDescription = stringResource(R.string.sort)
+            )
+        }
+        MiuixDropdownPopup(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            items.forEachIndexed { index, item ->
+                MiuixMenuItem(
+                    text = item.text,
+                    icon = item.icon,
+                    summary = item.summary,
+                    selected = item.selected,
+                    enabled = item.enabled,
+                    isFirst = index == 0,
+                    isLast = index == items.lastIndex,
+                    onClick = {
+                        item.onClick()
+                        if (item.dismissOnClick) expanded = false
+                    }
+                )
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -589,25 +714,47 @@ fun GlassPressableCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     cornerRadius: Dp = 22.dp,
+    shape: Shape = RoundedCornerShape(cornerRadius),
     enabled: Boolean = true,
     role: Role = Role.Button,
     content: @Composable () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
+    // A quick tap presses and releases within a frame or two, so a state derived from
+    // "is pressed right now" would never be drawn. Listen to the raw interactions instead and
+    // hold the highlight for a short moment after the finger leaves: every tap gives feedback.
+    var pressVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(interactionSource) {
+        var hideJob: Job? = null
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    hideJob?.cancel()
+                    pressVisible = true
+                }
+
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    hideJob?.cancel()
+                    hideJob = launch {
+                        delay(PressVisibleAfterRelease)
+                        pressVisible = false
+                    }
+                }
+            }
+        }
+    }
     val base = GlassCardDefaults.color()
     // brighten towards the on-container colour: lightens the key in a dark theme, darkens it in a
     // light one, so the highlight reads as a press either way
     val fill by animateColorAsState(
         targetValue = when {
             !enabled -> base
-            isPressed -> lerp(base, MiuixTheme.colorScheme.onSurfaceContainer, 0.16f)
+            pressVisible -> lerp(base, MiuixTheme.colorScheme.onSurfaceContainer, 0.16f)
             else -> base
         },
         animationSpec = tween(110),
         label = "glassPressableFill"
     )
-    val shape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = modifier
@@ -626,3 +773,6 @@ fun GlassPressableCard(
         content()
     }
 }
+
+/** How long the press highlight stays on screen after a quick tap. */
+private const val PressVisibleAfterRelease = 110L

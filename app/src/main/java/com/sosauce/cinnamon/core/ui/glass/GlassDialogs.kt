@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
 /**
@@ -121,6 +122,9 @@ fun CinnamonGlassDialog(
         modifier = modifier,
         title = title,
         summary = summary,
+        // The library defaults to the page background (near-black in the dark theme); a brighter
+        // surface keeps the dialog readable and distinct from the screen behind it.
+        containerColor = MiuixTheme.colorScheme.surfaceContainer,
         onDismissFinished = {
             stopRootRecording()
             val action = pendingAction

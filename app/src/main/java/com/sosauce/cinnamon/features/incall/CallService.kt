@@ -18,17 +18,13 @@ import com.sosauce.cinnamon.core.datastore.PreferencesKeys.INCOMING_CALL_FULLSCR
 import com.sosauce.cinnamon.core.datastore.dataStore
 import com.sosauce.cinnamon.core.utils.safeStartActivity
 import com.sosauce.cinnamon.features.incall.presentation.CallActivity
-import com.sosauce.cinnamon.features.incall.recording.CallRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.core.component.KoinComponent
@@ -41,9 +37,8 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
 
     private val inCallRepository by inject<InCallRepository>()
     private val callNotificationManager by inject<CallNotificationManager>()
-    private val callRecorder by inject<CallRecorder>()
 
-    // last call notification, re-posted when the foreground service types change (recording)
+    // last call notification, re-posted when the foreground service starts
     private var foregroundNotification: Notification? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var notificationJob: Job? = null
@@ -79,15 +74,6 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
             inCallRepository.inCallState.collect { state ->
                 if (state is InCallState.Active) postNotificationFor(state.primaryCall)
             }
-        }
-        // While a call is recorded the service also needs the microphone type, otherwise Android
-        // cuts the microphone as soon as the call screen goes to the background
-        scope.launch {
-            callRecorder.state
-                .map { it.isRecording }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect { promoteToForeground() }
         }
     }
 
@@ -129,7 +115,6 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
     }
 
     private fun tearDown() {
-        callRecorder.stop()
         foregroundNotification = null
         notificationJob?.cancel()
         notificationJob = null
@@ -197,34 +182,15 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
         }
     }
 
-    /**
-     * Starts / updates the foreground state with explicit types: phone call, plus microphone while
-     * a recording runs. The types are passed explicitly because the manifest now also lists
-     * `microphone`, and starting with a type whose permission (RECORD_AUDIO) isn't granted throws
-     * on Android 14+.
-     */
+    /** Starts / updates the foreground state for the ongoing call. */
     private fun promoteToForeground() {
         val notification = foregroundNotification ?: return
-        val recording = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                callRecorder.state.value.isRecording &&
-                callRecorder.hasPermission()
-        val types = if (recording) {
-            PHONE_CALL_SERVICE_TYPE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        } else {
+        ServiceCompat.startForeground(
+            this,
+            CallNotificationManager.CALL_NOTIF_ID,
+            notification,
             PHONE_CALL_SERVICE_TYPE
-        }
-        try {
-            ServiceCompat.startForeground(this, CallNotificationManager.CALL_NOTIF_ID, notification, types)
-        } catch (e: RuntimeException) {
-            // the microphone type can be refused (e.g. app in the background): keep the call itself
-            if (types == PHONE_CALL_SERVICE_TYPE) throw e
-            ServiceCompat.startForeground(
-                this,
-                CallNotificationManager.CALL_NOTIF_ID,
-                notification,
-                PHONE_CALL_SERVICE_TYPE
-            )
-        }
+        )
     }
 
     private fun launchCallActivity() {

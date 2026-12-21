@@ -4,7 +4,4 @@
     <color name="backgroundDark">#FFF7F7F7</color>
     <!-- Miuix primary blue -->
     <color name="iconDark">#FF3482FF</color>
-    <!-- fixed splash backgrounds, independent of the system night mode -->
-    <color name="splashBackgroundLight">#FFF7F7F7</color>
-    <color name="splashBackgroundDark">#FF000000</color>
 </resources>

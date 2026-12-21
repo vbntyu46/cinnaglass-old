@@ -3,6 +3,9 @@
 package com.sosauce.cinnamon.features.phone.presentation.logs
 
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
@@ -207,7 +211,6 @@ fun SharedTransitionScope.CallLogsScreen(
                             icon = R.drawable.voicemail,
                             onClick = { onNavigate(Screen.Voicemail) },
                             modifier = Modifier
-                                .animateItem()
                                 .selfAlignHorizontally()
                         )
                         Spacer(Modifier.height(10.dp))
@@ -239,7 +242,6 @@ fun SharedTransitionScope.CallLogsScreen(
                                             color = styleColors().primary
                                         ),
                                         modifier = Modifier
-                                            .animateItem()
                                             .padding(horizontal = 20.dp, vertical = 10.dp)
                                     )
                                 }
@@ -248,7 +250,11 @@ fun SharedTransitionScope.CallLogsScreen(
                                     val callLog = item.log
                                     val isSelected by sweetSelectState.isSelectedAsState(callLog)
                                     CallLogItem(
-                                        modifier = Modifier.animateItem(),
+                                        modifier = Modifier.animateItem(
+            fadeInSpec = tween(160),
+            placementSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow),
+            fadeOutSpec = tween(160)
+        ),
                                         callLog = callLog,
                                         isSelected = isSelected,
                                         numberOfAppearance = item.count,

@@ -215,7 +215,8 @@ private fun DefaultAppItem(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMediumEmphasized
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = styleColors().onSurface
                 )
                 Text(
                     text = description,

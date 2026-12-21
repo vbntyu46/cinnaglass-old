@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,7 +27,8 @@ import com.sosauce.cinnamon.core.applock.AppLockTimeout
 import com.sosauce.cinnamon.core.applock.PinCreation
 import com.sosauce.cinnamon.core.applock.PinVerification
 import com.sosauce.cinnamon.core.applock.canUseBiometrics
-import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButtonSurface
+import com.sosauce.cinnamon.core.ui.glass.GlassIcon
+import com.sosauce.cinnamon.core.ui.glass.liquid.LiquidIconButton
 import com.sosauce.cinnamon.core.ui.miuix.SelectableTile
 import com.sosauce.cinnamon.core.ui.miuix.SettingsClickable
 import com.sosauce.cinnamon.core.ui.miuix.SettingsGroup
@@ -153,8 +156,21 @@ private fun FullScreenPinDialog(
             modifier = Modifier.fillMaxSize()
         ) {
             content {
-                Row(Modifier.fillMaxWidth()) {
-                    CuteNavigationButtonSurface(onNavigateUp = onDismissRequest)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 15.dp, vertical = 8.dp)
+                ) {
+                    LiquidIconButton(
+                        onClick = onDismissRequest,
+                        size = 56.dp
+                    ) {
+                        GlassIcon(
+                            icon = R.drawable.back,
+                            contentDescription = stringResource(R.string.back),
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
             }
         }

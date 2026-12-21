@@ -31,8 +31,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
-import com.sosauce.cinnamon.core.ui.miuix.FilledTonalButton
+import com.sosauce.cinnamon.core.ui.glass.liquid.LiquidButton
 import com.sosauce.cinnamon.core.ui.style.styleColors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -187,7 +186,7 @@ fun PinVerification(
                 enter = scaleIn() + fadeIn(),
                 exit = scaleOut() + fadeOut()
             ) {
-                FilledTonalButton(
+                LiquidButton(
                     onClick = {
                         biometricLauncher.launch(
                             AuthenticationRequest.biometricRequest(
@@ -200,14 +199,14 @@ fun PinVerification(
                         )
                     },
                     enabled = !isChecking && !isLockedOut,
-                    shapes = ButtonDefaults.shapes()
+                    minHeight = 48.dp
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.fingerprint),
                         contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.use_biometrics),
                         style = MaterialTheme.typography.labelLargeEmphasized

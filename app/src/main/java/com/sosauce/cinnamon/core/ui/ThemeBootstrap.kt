@@ -4,9 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
-import android.os.Build
 import androidx.core.view.WindowCompat
-import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.core.datastore.PreferencesKeys
 import com.sosauce.cinnamon.core.datastore.dataStore
 import com.sosauce.cinnamon.core.utils.CutePaletteStyle
@@ -52,8 +50,7 @@ fun Context.isStoredThemeDark(theme: String): Boolean = when (theme) {
  *
  * - paints the window in the stored theme's background, so nothing light shows before the
  *   first Compose frame (the window background follows the *system* night mode otherwise);
- * - sets the system bar icon colors for that theme right away;
- * - Android 13+: makes the next launch's splash screen use the stored theme too.
+ * - sets the system bar icon colors for that theme right away.
  */
 fun Activity.applyStoredThemeToWindow(prefs: StoredThemePrefs = readThemePrefsBlocking()) {
     val isDark = isStoredThemeDark(prefs.theme)
@@ -64,18 +61,6 @@ fun Activity.applyStoredThemeToWindow(prefs: StoredThemePrefs = readThemePrefsBl
     WindowCompat.getInsetsController(window, window.decorView).apply {
         isAppearanceLightStatusBars = !isDark
         isAppearanceLightNavigationBars = !isDark
-    }
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        runCatching {
-            splashScreen.setSplashScreenTheme(
-                when (prefs.theme) {
-                    CuteTheme.DARK, CuteTheme.AMOLED -> R.style.Theme_CuteSplash_Dark
-                    CuteTheme.LIGHT -> R.style.Theme_CuteSplash_Light
-                    else -> R.style.Theme_CuteSplash
-                }
-            )
-        }
     }
 }
 

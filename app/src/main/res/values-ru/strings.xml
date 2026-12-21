@@ -240,7 +240,7 @@
     <string name="import_preview_sms">%1$d переписок • %2$d сообщений</string>
     <string name="import_preview_contacts">%1$d контактов</string>
     <string name="import_messages_count">%1$d сообщений</string>
-    <string name="backup_file_name">Имя файла резервной копии (%1$s)</string>
+    <string name="backup_file_name">Имя файла (%1$s)</string>
     <string name="backup_contacts_desc">Экспортировать контакты в файл .vcf</string>
     <string name="backup_call_logs">Резервное копирование журналов вызовов</string>
     <string name="backup_call_logs_desc">Экспортировать историю вызовов в файл JSON</string>
@@ -273,7 +273,6 @@
     <string name="generic_error">Произошла ошибка!</string>
     <string name="no_email_app_found">Приложение электронной почты не найдено!</string>
     <string name="google_maps_not_found">Google Maps не найден!</string>
-
 
     <plurals name="delete_msg">
         <item quantity="one">Удалить сообщение?</item>
@@ -436,11 +435,4 @@
     </plurals>
 
     <!-- Запись разговоров -->
-    <string name="call_record">Запись</string>
-    <string name="call_recording">Идёт запись</string>
-    <string name="call_recording_started">Разговор записывается. Для записи разговора может требоваться согласие всех его участников.</string>
-    <string name="call_recording_saved">Запись сохранена: %1$s</string>
-    <string name="call_recording_failed">Не удалось записать разговор</string>
-    <string name="call_recording_permission">Для записи разговоров нужен доступ к микрофону</string>
-    <string name="call_recording_silent">В запись не попадает звук: Android не разрешает записывать разговоры на этом устройстве. Может помочь громкая связь.</string>
 </resources>
